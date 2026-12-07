@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "message_id": "palchaos-mock-cheer-100",
+    "message_type": "notification",
+    "subscription_type": "channel.cheer",
+    "subscription_version": "1"
+  },
+  "payload": {
+    "subscription": {
+      "type": "channel.cheer",
+      "version": "1",
+      "condition": {"broadcaster_user_id": "100001"}
+    },
+    "event": {
+      "broadcaster_user_id": "100001",
+      "user_name": "MockViewer",
+      "is_anonymous": false,
+      "bits": 100,
+      "message": "PalChaos test cheer"
+    }
+  }
+}

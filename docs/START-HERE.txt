@@ -1,0 +1,96 @@
+PALCHAOS V1 STREAMER TEST
+
+This pilot connects one custom Twitch Channel Points reward to one
+exploration kit in your solo Palworld save. The kit contains 20 Baked
+Berries, 5 Recovery Meds, and 10 Pal Spheres. You can run the local test
+for free. The live test uses Channel Points.
+
+1. INSTALL THE PALWORLD LOADER
+
+   You need Palworld on Windows through Steam. Close the game first.
+   If you already have Palworld UE4SS 4.0.0, skip this step. If you
+   have a different loader version, back up that installation before
+   replacing it. Keep one loader active.
+
+   Download UE4SS-Palworld-4.0.0.zip from the release's Assets section:
+   https://github.com/Okaetsu/RE-UE4SS/releases/tag/palworld-4.0.0
+
+   In your Steam Library, right-click Palworld and select Manage >
+   Browse local files. Open Pal > Binaries > Win64. Extract the ZIP
+   and copy its dwmapi.dll and ue4ss folder into Win64, alongside
+   Palworld-Win64-Shipping.exe. Check that UE4SS.dll is inside the
+   ue4ss folder.
+
+2. OPEN PALCHAOS AND RUN THE FREE TEST
+
+   Double-click PalChaos.exe. The launcher finds Palworld in your Steam
+   libraries and installs the bundled PalChaos mod if it is missing.
+   If asked for an installation folder, enter the top-level Palworld
+   folder you opened through Steam in step 1.
+
+   Start or restart Palworld. Create a disposable solo world named
+   PalChaos Test and turn Multiplayer off. Load into the world and
+   leave room in your inventory for the three kit items.
+
+   In the launcher, enter 2 for Run a free in-game test. Check that
+   your inventory gained 20 Baked Berries, 5 Recovery Meds, and
+   10 Pal Spheres. Note the new totals before the live test.
+
+3. CREATE A TWITCH TEST REWARD
+
+   Use the Twitch Affiliate or Partner account that owns the channel.
+   In Creator Dashboard, open Viewer Rewards > Power-ups & Channel
+   Points, then Manage Rewards > Add New Custom Reward. Enable Channel
+   Points and the reward.
+
+   You can use any title. PalChaos Test - Exploration Kit is easy to
+   spot. Set a low cost and turn off required text input for this
+   test. You can also use an existing enabled custom reward.
+
+   Twitch's guide:
+   https://help.twitch.tv/s/article/channel-points-guide?language=en_US
+
+4. CONNECT AND REDEEM ONCE
+
+   With PalChaos Test loaded, enter 1 for Connect Twitch and start
+   the Channel Points pilot. Your browser should open to Twitch with
+   the activation code filled in. Sign in as the broadcaster and
+   approve PalChaos. If the browser fails to open, follow the link
+   and code instructions printed by the launcher.
+
+   Back in the launcher, enter the number beside your test reward.
+   Only the selected reward triggers PalChaos. Keep the window open
+   and wait for "Twitch EventSub connected."
+
+   On your Twitch channel page, open the Channel Points menu at the
+   bottom of chat and redeem that exact reward once. Use a viewer
+   account with enough points if needed. Check that the inventory
+   gained another 20 Baked Berries, 5 Recovery Meds, and 10 Pal Spheres.
+   Record the before and after counts. Press Ctrl+C in the launcher
+   when you're done.
+
+5. REPORT YOUR RESULT
+
+   Send back whether the free test and live redemption each passed,
+   the reward name, and the three inventory changes. If a step fails,
+   include the exact launcher message or a screenshot. Keep any
+   Twitch activation code out of the screenshot.
+
+TROUBLESHOOTING
+
+* No ready solo world. Confirm Multiplayer is off and your character
+  is loaded into the world. Restart Palworld if the launcher just
+  installed the mod.
+* Wrong Twitch account or expired authorization. Reopen PalChaos and
+  choose option 3 to switch accounts or renew consent.
+* No rewards listed or HTTP 403. Check that you connected the correct
+  broadcaster account, completed Affiliate or Partner onboarding, and
+  created an enabled custom reward.
+* Redemption appears on Twitch but no items arrive. Confirm you
+  selected that exact reward, the launcher was connected before the
+  redemption, and there was room for the full kit. Save the launcher
+  output for the test report before retrying.
+
+The V1 pilot maps the selected reward to the exploration kit.
+Bits, subscriptions, gifted subscriptions, and other gameplay
+effects are outside this live pilot.

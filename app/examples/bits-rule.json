@@ -1,0 +1,1 @@
+{"id":"bits-100-lamball","type":"bits","minimum":100,"cooldown":3,"choices":[{"effect":"spawn_hostile_group","params":{"count":1},"weight":1}]}
