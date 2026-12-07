@@ -2,7 +2,7 @@
 
 PalChaos connects Twitch events to effects in a solo Palworld world. The Windows V1 pilot grants an exploration kit for one custom Twitch Channel Points reward. The Bits, subscription, and gifted subscription presets are available for mock testing.
 
-Download PalChaos.exe from the repository's [Releases](../../releases) page and follow the [streamer setup guide](docs/START-HERE.txt). See the [compatibility notes](docs/compatibility.md) and [manual testing guide](docs/manual-test.md) for development and troubleshooting.
+Download PalChaos.exe from the repository's [Releases](../../releases) page and follow the [streamer setup guide](docs/START-HERE.txt). See [redemption effects](docs/redemption-effects.md) for the trigger list and Mystery odds. See the [compatibility notes](docs/compatibility.md) and [manual testing guide](docs/manual-test.md) for development and troubleshooting.
 
 Run `py -3.14 -m pytest -q` after installing pytest and lupa into a test environment. Python 3.12 is the intended companion target; only 3.14 was found and tested locally. The CLI itself uses the standard library.
 
