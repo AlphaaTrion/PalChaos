@@ -1,7 +1,7 @@
 # PalChaos streamer pilot
 
-1. Install the compatible Palworld UE4SS loader on Windows. The pilot was developed against the Steam version of Palworld with Palworld UE4SS 4.0.0. See the [compatibility notes](compatibility.md).
-2. Double-click `PalChaos.exe`. The launcher installs the bundled mod when it is missing. Start or restart Palworld after installation and load a solo world with multiplayer off.
+1. Close Palworld and double-click `PalChaos.exe`. On a clean Windows Steam installation, the launcher downloads and verifies Palworld UE4SS 4.0.0, then installs the bundled mod. Existing loader files are preserved. See the [compatibility notes](compatibility.md).
+2. Start Palworld after installation and load a solo world with multiplayer off.
 3. Select **Run a free in-game test**. Check your inventory for 20 Baked Berries, 5 Recovery Meds, and 10 Pal Spheres.
 4. Create a custom reward in your Twitch Creator Dashboard. Select **Connect Twitch and start the Channel Points pilot**. Your browser opens with the Twitch code prefilled when Twitch supplies a matching activation link. Sign in as the broadcaster and approve PalChaos. If the browser cannot open the link, the launcher shows manual instructions.
 5. Choose your reward from the numbered list. Leave the launcher open. After it reports that Twitch EventSub is connected, redeem the selected reward and check your in-game inventory for another kit. Use **Connect a different Twitch account or renew authorization** if you need to switch accounts or renew consent.

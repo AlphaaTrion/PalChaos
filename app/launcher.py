@@ -27,8 +27,8 @@ def choose_reward(rewards):
         print("Choose a number from the list.")
 
 
-def launch(db, directory):
-    game = setup.find_game()
+def launch(db, directory, game_folder=None):
+    game = game_folder or setup.find_game()
     if game is None:
         folder = input("Enter your Palworld installation folder: ").strip().strip('"')
         if not folder:
@@ -64,6 +64,7 @@ def launch(db, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Verify bundled components offline")
+    parser.add_argument("--game-folder", type=Path, help="Use a specific Palworld installation")
     args = parser.parse_args()
     if args.check:
         twitch_eventsub.live_client(setup.SHARED_CLIENT_ID, (*setup.EVENTS, setup.REWARD_EVENT))
@@ -80,7 +81,7 @@ def main():
     try:
         directory.mkdir(parents=True, exist_ok=True)
         with closing(companion.connect(base / "companion.db")) as db:
-            return launch(db, directory)
+            return launch(db, directory, args.game_folder)
     except (KeyboardInterrupt, EOFError):
         print("\nPalChaos stopped.")
         return 0

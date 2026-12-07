@@ -5,28 +5,19 @@ exploration kit in your solo Palworld save. The kit contains 20 Baked
 Berries, 5 Recovery Meds, and 10 Pal Spheres. You can run the local test
 for free. The live test uses Channel Points.
 
-1. INSTALL THE PALWORLD LOADER
+1. OPEN PALCHAOS
 
-   You need Palworld on Windows through Steam. Close the game first.
-   If you already have Palworld UE4SS 4.0.0, skip this step. If you
-   have a different loader version, back up that installation before
-   replacing it. Keep one loader active.
+   You need Palworld on Windows through Steam. Close the game and
+   double-click PalChaos.exe. The launcher finds Palworld in your
+   Steam libraries. On a clean install, it downloads and verifies
+   Palworld UE4SS 4.0.0, then installs the bundled PalChaos mod.
+   It preserves an existing UE4SS installation.
 
-   Download UE4SS-Palworld-4.0.0.zip from the release's Assets section:
-   https://github.com/Okaetsu/RE-UE4SS/releases/tag/palworld-4.0.0
-
-   In your Steam Library, right-click Palworld and select Manage >
-   Browse local files. Open Pal > Binaries > Win64. Extract the ZIP
-   and copy its dwmapi.dll and ue4ss folder into Win64, alongside
-   Palworld-Win64-Shipping.exe. Check that UE4SS.dll is inside the
-   ue4ss folder.
-
-2. OPEN PALCHAOS AND RUN THE FREE TEST
-
-   Double-click PalChaos.exe. The launcher finds Palworld in your Steam
-   libraries and installs the bundled PalChaos mod if it is missing.
    If asked for an installation folder, enter the top-level Palworld
-   folder you opened through Steam in step 1.
+   folder. In Steam, right-click Palworld and select Manage >
+   Browse local files to find it.
+
+2. RUN THE FREE TEST
 
    Start or restart Palworld. Create a disposable solo world named
    PalChaos Test and turn Multiplayer off. Load into the world and
@@ -78,6 +69,9 @@ for free. The live test uses Channel Points.
 
 TROUBLESHOOTING
 
+* Existing or partial loader files. Restore your existing UE4SS
+  installation, or back it up and remove the conflicting files before
+  running PalChaos again.
 * No ready solo world. Confirm Multiplayer is off and your character
   is loaded into the world. Restart Palworld if the launcher just
   installed the mod.

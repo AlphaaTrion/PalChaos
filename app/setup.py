@@ -1,10 +1,14 @@
 """Guided local installation and Twitch authorization for PalChaos."""
 
+import hashlib
 import os
 from pathlib import Path
 import re
 import shutil
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 import webbrowser
+from zipfile import ZipFile
 
 if __package__:
     from . import twitch_eventsub
@@ -14,6 +18,9 @@ else:
 SHARED_CLIENT_ID = "khbj9a98vbl62rgb0sxcrkm1u3qglt"
 EVENTS = ("channel.cheer", "channel.subscribe", "channel.subscription.gift")
 REWARD_EVENT = "channel.channel_points_custom_reward_redemption.add"
+LOADER_URL = ("https://github.com/Okaetsu/RE-UE4SS/releases/download/"
+              "palworld-4.0.0/UE4SS-Palworld.zip")
+LOADER_SHA256 = "442b24c696413a4309c8ab3320f3e4b783144ab326e241e021c790b94d4ce53d"
 
 
 def find_game():
@@ -41,6 +48,39 @@ def find_game():
     return None
 
 
+def ensure_game_loader(binary):
+    loader = binary / "ue4ss"
+    proxy = binary / "dwmapi.dll"
+    if (loader / "UE4SS.dll").is_file() and proxy.is_file():
+        print("Found an existing UE4SS loader.", flush=True)
+        return loader
+    if any((binary / name).exists() for name in
+           ("ue4ss", "dwmapi.dll", "UE4SS.dll", "xinput1_3.dll", "version.dll",
+            "dxgi.dll", "winmm.dll")):
+        raise ValueError("Found existing or partial loader files. Restore a working Palworld UE4SS "
+                         "installation or back up and remove the conflicting loader before retrying.")
+
+    print("Downloading Palworld UE4SS 4.0.0 from its GitHub release.", flush=True)
+    with TemporaryDirectory(prefix="palchaos-loader-", dir=binary) as temp:
+        staging = Path(temp)
+        archive = staging / "loader.zip"
+        with urlopen(LOADER_URL, timeout=30) as response, archive.open("wb") as output:
+            shutil.copyfileobj(response, output)
+        with archive.open("rb") as downloaded:
+            if hashlib.file_digest(downloaded, "sha256").hexdigest() != LOADER_SHA256:
+                raise ValueError("The UE4SS download failed its checksum. Retry installation.")
+        with ZipFile(archive) as bundle:
+            bundle.extractall(staging)
+        (staging / "ue4ss").rename(loader)
+        try:
+            (staging / proxy.name).rename(proxy)
+        except OSError:
+            loader.rename(staging / "ue4ss")
+            raise
+    print("Installed Palworld UE4SS 4.0.0. Start or restart Palworld to load it.", flush=True)
+    return loader
+
+
 def install_game_mod(game):
     game = game or find_game()
     if game is None:
@@ -48,9 +88,7 @@ def install_game_mod(game):
     binary = game / "Pal/Binaries/Win64"
     if not (binary / "Palworld-Win64-Shipping.exe").is_file():
         raise ValueError(f"Palworld executable not found under {binary}")
-    loader = binary / "ue4ss"
-    if not (loader / "UE4SS.dll").is_file():
-        raise ValueError("PalChaos needs a compatible UE4SS loader. See docs/compatibility.md, then run setup again.")
+    loader = ensure_game_loader(binary)
     mod = loader / "Mods/PalChaos"
     if not mod.exists():
         source = Path(__file__).resolve().parents[1] / "mod/PalChaos"
