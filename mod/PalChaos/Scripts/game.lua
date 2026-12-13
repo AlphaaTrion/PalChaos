@@ -532,7 +532,7 @@ local function with_native_save(utility, pawn, species, level, consume)
     return consumed[2], consumed[3]
 end
 
-local function spawn_hostile_member(index, count, species, level, group_evidence)
+local function spawn_hostile_member(index, count, species, level, group_evidence, lucky)
     local controller, pawn = local_player()
     if not controller or controller:HasAuthority() ~= true then
         return false, 'authoritative local player unavailable'
@@ -565,8 +565,10 @@ local function spawn_hostile_member(index, count, species, level, group_evidence
     local rotation = pawn:K2_GetActorRotation()
     local player_name = pawn:GetFullName()
     local world_name = pawn:GetWorld():GetFullName()
-    local hook_ok, err = register_damage_hook()
-    if not hook_ok then return false, 'attack evidence hook unavailable: ' .. err end
+    if not lucky then
+        local hook_ok, err = register_damage_hook()
+        if not hook_ok then return false, 'attack evidence hook unavailable: ' .. err end
+    end
     local angle = math.rad((index - 1) * 360 / count)
     local radius = count > 4 and 650 or 450
     local direction_x = math.cos(angle) * forward.X - math.sin(angle) * forward.Y
@@ -607,6 +609,10 @@ local function spawn_hostile_member(index, count, species, level, group_evidence
         save.CharacterClass = class
         -- Partner skill initialization indexes per-rank arrays with Rank - 1.
         local original_rank = save.Rank
+        if lucky then
+            save.IsRarePal = true
+            if save.IsRarePal ~= true then return nil, 'Lucky flag rejected' end
+        end
         save.Rank = 1
         if save.Rank ~= 1 then return nil, 'native save rank was not set' end
         print(string.format('[PalChaos] native save rank %s -> %d\n', tostring(original_rank), save.Rank))
@@ -694,6 +700,16 @@ local function spawn_hostile_member(index, count, species, level, group_evidence
         end
         local actor = current_handle and current_handle:IsValid() and current_handle:TryGetIndividualActor()
         if actor and not actor:IsValid() then actor = nil end
+        if lucky then
+            if actor then
+                local static = actor.StaticCharacterParameterComponent
+                if static and static:IsValid() and static:IsRarePal() then
+                    return true, 'Lucky GDuffy spawned: ' .. actor:GetFullName()
+                end
+            end
+            if os.time() >= spawn_deadline then return false, 'Lucky spawn unverified' end
+            return nil
+        end
         if attack_deadline then
             local ai = actor and actor.Controller
             if ai and ai:IsValid() then
@@ -757,6 +773,11 @@ local function spawn_hostile_member(index, count, species, level, group_evidence
         end
         return nil
     end
+end
+
+function M.spawn_lucky_duffy()
+    if not M.observe() then return false, 'solo world unavailable' end
+    return spawn_hostile_member(1, 1, 'SheepBall', 2, {}, true)
 end
 
 function M.spawn_test_lamball()

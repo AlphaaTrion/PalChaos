@@ -11,6 +11,8 @@ dist/
 *.db-*
 *.log
 *.dmp
+*.blend[0-9]*
+mod/DuffyBall/Scripts/lucky-ids.txt
 CONTINUE-HERE.md
 HANDOFF-*.md
 docs/progress.md

@@ -14,6 +14,7 @@ local guard = session_state.new(function()
     return session .. '-' .. tostring(sequence)
 end)
 local b = bridge.new(dir, json, session, version, guard, game)
+local lucky_once = require('lucky_once')(dir,game)
 if type(LoopAsync) ~= 'function' or type(ExecuteInGameThread) ~= 'function' then
     print('[PalChaos] Required UE4SS schedulers unavailable; bridge stopped\n')
 else
@@ -36,6 +37,8 @@ else
         local ok, err = pcall(ExecuteInGameThread, function()
             local worked, failure = pcall(function()
                 guard.update(game.observe())
+                local lucky_ok,lucky_error=pcall(lucky_once,guard.status())
+                if not lucky_ok then print('[Lucky] '..tostring(lucky_error)..'\n') end
                 b.poll(function(callback) callback() end)
             end)
             scheduled = false
