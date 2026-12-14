@@ -6,7 +6,7 @@
 4. Create a custom reward in your Twitch Creator Dashboard. Select **Connect Twitch and start the Channel Points pilot**. Your browser opens with the Twitch code prefilled when Twitch supplies a matching activation link. Sign in as the broadcaster and approve PalChaos. If the browser cannot open the link, the launcher shows manual instructions.
 5. Choose your reward from the numbered list. Leave the launcher open. After it reports that Twitch EventSub is connected, redeem the selected reward and check your in-game inventory for another kit. Use **Connect a different Twitch account or renew authorization** if you need to switch accounts or renew consent.
 
-The live pilot grants an exploration kit for the selected reward. Twitch requires Affiliate or Partner status for custom Channel Points rewards. The free in-game test works without Twitch authorization. The paid starter rules remain available for mock testing. [Twitch custom reward API](https://dev.twitch.tv/docs/api/reference/channel-points#get-custom-reward)
+The live pilot grants an exploration kit for the selected reward. Twitch requires Affiliate or Partner status for custom Channel Points rewards. The free in-game test works without Twitch authorization. Choose option 4 to run [live Bits, subs, and gift bundles](redemption-effects.md) in a separate session. Wait for Twitch EventSub connected before testing. [Twitch custom reward API](https://dev.twitch.tv/docs/api/reference/channel-points#get-custom-reward)
 
 ## Build and verification
 

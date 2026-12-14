@@ -468,6 +468,50 @@ def test_guided_free_test_uses_mock_event_and_ignores_live_rules(tmp_path, monke
         assert event["reward_id"] == reward_id
 
 
+@pytest.mark.parametrize("kind,amount,tier,effect,params", [
+    ("channel.cheer", 25, None, "reduce_stamina", {"percent": 25, "seconds": 30}),
+    ("channel.cheer", 100, None, "spawn_hostile_group", {"count": 1}),
+    ("channel.cheer", 250, None, "reduce_stamina", {"percent": 50, "seconds": 120}),
+    ("channel.cheer", 750, None, "upgrade_random_stat", {}),
+    ("channel.cheer", 1500, None, "grant_exploration_kit", {}),
+    ("channel.subscribe", 1, "1000", "spawn_hostile_group", {"count": 2}),
+    ("channel.subscribe", 1, "2000", "spawn_hostile_group", {"count": 5}),
+    ("channel.subscribe", 1, "3000", "spawn_hostile_group", {"count": 10}),
+    ("channel.subscription.gift", 1, "1000", "spawn_hostile_group", {"count": 1}),
+    ("channel.subscription.gift", 2, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 2}),
+    ("channel.subscription.gift", 5, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 5}),
+])
+def test_live_starter_dispatches_once(tmp_path, monkeypatch, kind, amount, tier, effect, params):
+    frame = json.loads(Path("app/examples/twitch-cheer.json").read_text())
+    frame["metadata"]["subscription_type"] = kind
+    frame["payload"]["subscription"]["type"] = kind
+    frame["payload"]["event"].update(bits=amount, total=amount, tier=tier, is_gift=False)
+    event = companion.twitch_eventsub.notification(frame, broadcaster="100001")
+    monkeypatch.setattr(companion, "ready_status", lambda *_: HEARTBEAT)
+    monkeypatch.setattr(companion.secrets, "randbelow", lambda n: n - 1 if amount == 1500 else 0)
+
+    class Twitch:
+        sent = False
+
+        def poll(self, emit):
+            if self.sent:
+                raise KeyboardInterrupt
+            self.sent = True
+            emit(event)
+            emit(event)
+
+        def close(self):
+            pass
+
+    with closing(companion.connect(tmp_path / "live.db")) as db:
+        with pytest.raises(KeyboardInterrupt):
+            companion.run(db, tmp_path, twitch=Twitch(), live_starter=True)
+        command = json.loads((tmp_path / "command.json").read_text())
+        assert command["action"] == effect
+        assert command.get("params", {}) == params
+        assert db.execute("SELECT count(*) FROM jobs WHERE provider='twitch'").fetchone()[0] == 1
+
+
 def test_live_pilot_dispatches_only_the_selected_reward_once(tmp_path, monkeypatch):
     reward = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
     monkeypatch.setattr(companion, "ready_status", lambda *_: HEARTBEAT)

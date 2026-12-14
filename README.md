@@ -1,6 +1,6 @@
 # PalChaos
 
-PalChaos connects Twitch events to effects in a solo Palworld world. The Windows V1 pilot grants an exploration kit for one custom Twitch Channel Points reward. The Bits, subscription, and gifted subscription presets are available for mock testing.
+PalChaos connects Twitch events to effects in a solo Palworld world. The Windows V1 pilot grants an exploration kit for one custom Twitch Channel Points reward. Launcher option 4 enables live Bits, new subscriptions, and gift bundles in a separate session.
 
 Download PalChaos.exe from the repository's [Releases](../../releases) page and follow the [streamer setup guide](docs/START-HERE.txt). See [redemption effects](docs/redemption-effects.md) for the trigger list and Mystery odds. See the [compatibility notes](docs/compatibility.md) and [manual testing guide](docs/manual-test.md) for development and troubleshooting.
 
@@ -25,7 +25,7 @@ py -3.14 -m app.companion setup --reconnect
 py -3.14 -m app.companion run --connected
 ~~~
 
-Use `--test-only` to rerun the free test offline with the mod already installed. Add `--spawn` to test a hostile Pal instead. Use `--reconnect` to renew consent or switch accounts. Setup and the free test need sole use of the game bridge, so stop any running companion before starting them. `run --connected` uses the saved Twitch channel. The starter preset remains mock-only while its paid-event validation is pending.
+Use `--test-only` to rerun the free test offline with the mod already installed. Add `--spawn` to test a hostile Pal instead. Use `--reconnect` to renew consent or switch accounts. Setup and the free test need sole use of the game bridge, so stop any running companion before starting them. `run --connected` uses the saved Twitch channel. Live starter effects require launcher option 4.
 
 ### Streamer pilot with a Channel Points reward
 
@@ -69,7 +69,7 @@ py -3.14 -m app.companion twitch-auth YOUR_CLIENT_ID
 py -3.14 -m app.companion run --twitch-client-id YOUR_CLIENT_ID
 ~~~
 
-A fresh WebSocket connection resubscribes after an unexpected disconnect. Notifications missed during the gap may be lost. Twitch-requested reconnects migrate the current subscriptions. Live authorization and EventSub registration passed. The end-to-end custom reward grant is pending a real redemption on an eligible channel. [Twitch OAuth](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) · [EventSub WebSocket lifecycle](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) · [Subscription types and scopes](https://dev.twitch.tv/docs/eventsub/reference/channel)
+A fresh WebSocket connection resubscribes after an unexpected disconnect. Notifications missed during the gap may be lost. Twitch-requested reconnects migrate the current subscriptions. Live authorization and EventSub registration passed. A pilot tester confirmed a live Channel Points redemption triggered the in-game effect. [Twitch OAuth](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) · [EventSub WebSocket lifecycle](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) · [Subscription types and scopes](https://dev.twitch.tv/docs/eventsub/reference/channel)
 
 ## Starter preset development
 
@@ -92,4 +92,4 @@ Gift difficulty uses the number of subscriptions in one gift notification. Each 
 
 Bonus levels stop at 75. A player already above 75 gets a matching-level encounter.
 
-The starter preset currently accepts mock events only. A 25-Bit mock lowers maximum stamina by 25% for 30 seconds. A 250-Bit mock lowers it by 50% for 120 seconds. The companion waits for restoration before dispatching the next job, and queued jobs still expire on schedule. Both Mystery pools can award one normal stat point with equal odds among Health, Stamina, Attack, Work Speed, and Weight. The award does not spend a level-up point or impose a PalChaos lifetime cap. Defense has no verified normal player point key on this build. Good Mystery can award a permanent weapon with matching starter ammunition. It chooses the highest technology tier on the weapon list up to three levels ahead of the player and uses the best available earlier tier when no upcoming unlock fits. The exploration kit grants 20 Baked Berries, 5 Recovery Meds, and 10 Pal Spheres. The bridge checks space for the full kit before granting it and verifies each item by its inventory count. The local game tests confirmed a native hit from each individual Pal for the mocked 1-, 2-, and 4-Pal subscriptions. See the progress log for the difficulty settings and partial trials.
+Launcher option 4 uses the same preset as the mock tests. A 25-Bit mock lowers maximum stamina by 25% for 30 seconds. A 250-Bit mock lowers it by 50% for 120 seconds. The companion waits for restoration before dispatching the next job, and queued jobs still expire on schedule. Both Mystery pools can award one normal stat point with equal odds among Health, Stamina, Attack, Work Speed, and Weight. The award does not spend a level-up point or impose a PalChaos lifetime cap. Defense has no verified normal player point key on this build. Good Mystery can award a permanent weapon with matching starter ammunition. It chooses the highest technology tier on the weapon list up to three levels ahead of the player and uses the best available earlier tier when no upcoming unlock fits. The exploration kit grants 20 Baked Berries, 5 Recovery Meds, and 10 Pal Spheres. The bridge checks space for the full kit before granting it and verifies each item by its inventory count. The local game tests confirmed a native hit from each individual Pal for the mocked 1-, 2-, and 4-Pal subscriptions. See the progress log for the difficulty settings and partial trials.

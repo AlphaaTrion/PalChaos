@@ -10,9 +10,9 @@
 
 The broadcaster chooses one custom reward from the numbered list in the launcher. Its title can be anything. Leave room in inventory for all three items and keep the launcher open with a solo world loaded. See the [streamer setup guide](START-HERE.txt).
 
-## Starter preset for mock testing
+## Live Bits and subscriptions (option 4)
 
-Bits, direct subscriptions, gifted subscriptions, and both Mystery pools are available in local mock tests. For Bits and gifts, the highest matching band applies once per event.
+Choose option 4 for live Cheers, new direct subscriptions, and gifted subscriptions. Option 1 runs the separate Channel Points pilot. For Bits and gifts, the highest matching band applies once per event.
 
 | Bits in one cheer | Effect |
 | --- | --- |

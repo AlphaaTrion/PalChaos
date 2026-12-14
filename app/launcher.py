@@ -40,6 +40,7 @@ def launch(db, directory, game_folder=None):
         print("\n1. Connect Twitch and start the Channel Points pilot"
               "\n2. Run a free in-game test"
               "\n3. Connect a different Twitch account or renew authorization"
+              "\n4. Start live Bits, subscriptions, and gifted subs"
               "\nEnter. Exit")
         choice = input("Choose an option: ").strip()
         if not choice:
@@ -48,6 +49,12 @@ def launch(db, directory, game_folder=None):
             result = companion.run(db, directory, free_test_for="0")
             print("Check your inventory for the exploration kit." if result == 0 else "Free test failed.")
             continue
+        if choice == "4":
+            print("Live effects include hostile groups and permanent rewards. Load a solo test world.")
+            setup.connect_twitch(db, setup.SHARED_CLIENT_ID)
+            session = setup.connected_client(db)
+            print("Keep this window open. Press Ctrl+C to stop live effects.")
+            return companion.run(db, directory, twitch=session, live_starter=True)
         if choice in {"1", "3"}:
             setup.connect_twitch(db, setup.SHARED_CLIENT_ID, choice == "3",
                                 pilot=True, show_rewards=False)

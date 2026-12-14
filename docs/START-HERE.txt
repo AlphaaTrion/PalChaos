@@ -85,6 +85,9 @@ TROUBLESHOOTING
   redemption, and there was room for the full kit. Save the launcher
   output for the test report before retrying.
 
-The V1 pilot maps the selected reward to the exploration kit.
-Bits, subscriptions, gifted subscriptions, and other gameplay
-effects are outside this live pilot.
+LIVE BITS AND SUBSCRIPTIONS
+
+Choose option 4 for live Cheers, new subscriptions and gift bundles.
+Use a solo test save. Effects include hostile groups and permanent
+rewards. Wait for Twitch EventSub connected before testing. Press
+Ctrl+C to stop. Option 1 runs the separate Channel Points pilot.

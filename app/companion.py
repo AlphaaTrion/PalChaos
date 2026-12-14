@@ -154,7 +154,7 @@ def settings(db):
     return dict(db.execute("SELECT key,value FROM settings"))
 
 
-def ingest(db, raw, heartbeat, *, rules=None):
+def ingest(db, raw, heartbeat, *, rules=None, live_starter=False):
     event = normalize(raw)
     now = int(time.time())
     with db:
@@ -180,7 +180,7 @@ def ingest(db, raw, heartbeat, *, rules=None):
                 """, (now,)).fetchone()[0]
             selected = matches[:1] + [rule for rule in matches[1:] if rule.get("stack", False)]
             for rule in selected:
-                if event["provider"] == "twitch" and rule.get("starter"):
+                if event["provider"] == "twitch" and rule.get("starter") and not live_starter:
                     reason = "starter_pending_live_validation"
                     continue
                 if pending + len(jobs) >= config["queue_limit"]:
@@ -354,10 +354,14 @@ def wait_for_solo_world(directory, seconds=90):
 
 
 def run(db, directory, fixture=None, *, twitch_fixture=False, twitch=None, free_test_for=None,
-        free_test_spawn=False, pilot_reward=None):
-    pilot_rules = None
-    if pilot_reward:
-        pilot_rules = [validate_rule({"id": "pilot-reward", "type": "reward", "reward_id": pilot_reward,
+        free_test_spawn=False, pilot_reward=None, live_starter=False):
+    session_rules = None
+    if live_starter:
+        if twitch is None or pilot_reward or fixture is not None or free_test_for is not None:
+            raise ValueError("Live starter effects require a dedicated Twitch session.")
+        session_rules = [validate_rule(rule) for rule in starter_rules.rules()]
+    elif pilot_reward:
+        session_rules = [validate_rule({"id": "pilot-reward", "type": "reward", "reward_id": pilot_reward,
                                       "choices": [starter_rules.choice(starter_rules.SUPPLIES)]})]
     # The lock lives alongside the mailbox, so workers using different databases cannot share it.
     with closing(sqlite3.connect(directory / "companion-lock.db", timeout=0)) as lock:
@@ -376,7 +380,7 @@ def run(db, directory, fixture=None, *, twitch_fixture=False, twitch=None, free_
                        else starter_rules.choice(starter_rules.SUPPLIES))
             rule = validate_rule({"id": "setup-free-test", "type": "bits", "choices": [outcome]})
             job_ids, reason = ingest(db, free_test_event(free_test_for, pilot_reward), heartbeat,
-                                     rules=pilot_rules if pilot_rules is not None else [rule])
+                                     rules=session_rules if session_rules is not None else [rule])
             if not job_ids:
                 raise RuntimeError(f"Free test could not queue ({reason}).")
             if free_test_spawn:
@@ -401,7 +405,10 @@ def run(db, directory, fixture=None, *, twitch_fixture=False, twitch=None, free_
         def receive(event):
             nonlocal heartbeat
             heartbeat = ready_status(directory, heartbeat)
-            jobs, reason = ingest(db, event, heartbeat, rules=pilot_rules)
+            jobs, reason = ingest(db, event, heartbeat, rules=session_rules, live_starter=live_starter)
+            for job in jobs:
+                row = db.execute("SELECT rule_id,effect,params FROM jobs WHERE id=?", (job,)).fetchone()
+                print(f"{row['rule_id']} -> {row['effect']} {row['params']}", flush=True)
             print(json.dumps({"event": event["id"], "jobs": jobs, "reason": reason}), flush=True)
 
         try:
