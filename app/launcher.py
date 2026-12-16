@@ -77,8 +77,9 @@ def main():
         twitch_eventsub.live_client(setup.SHARED_CLIENT_ID, (*setup.EVENTS, setup.REWARD_EVENT))
         if twitch_eventsub.credential_store().get_keyring().priority <= 0:
             parser.exit(1, "Windows Credential Manager backend is unavailable.\n")
-        source = Path(setup.__file__).resolve().parents[1] / "mod/PalChaos"
-        if not all((source / path).is_file() for path in ("enabled.txt", "Scripts/main.lua")):
+        source = Path(setup.__file__).resolve().parents[1] / "mod"
+        if not all((source / name / path).is_file() for name in setup.BUNDLED_MODS
+                   for path in ("enabled.txt", "Scripts/main.lua")):
             parser.exit(1, "Bundled PalChaos mod is missing.\n")
         print("PalChaos bundle check passed.")
         return 0

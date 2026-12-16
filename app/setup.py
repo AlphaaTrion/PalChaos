@@ -1,11 +1,12 @@
 """Guided local installation and Twitch authorization for PalChaos."""
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
 import shutil
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from urllib.request import urlopen
 import webbrowser
 from zipfile import ZipFile
@@ -89,15 +90,54 @@ def install_game_mod(game):
     if not (binary / "Palworld-Win64-Shipping.exe").is_file():
         raise ValueError(f"Palworld executable not found under {binary}")
     loader = ensure_game_loader(binary)
-    mod = loader / "Mods/PalChaos"
-    if not mod.exists():
-        source = Path(__file__).resolve().parents[1] / "mod/PalChaos"
-        shutil.copytree(source, mod)
-        print(f"Installed PalChaos in {mod}. Start or restart Palworld to load it.", flush=True)
-    elif not (mod / "Scripts/main.lua").is_file():
-        raise ValueError(f"PalChaos installation is incomplete at {mod}. See docs/manual-test.md.")
+    mods = loader / "Mods"
+    mods.mkdir(exist_ok=True)
+    updated = False
+    for name in BUNDLED_MODS:
+        if install_component(mods, name):
+            updated = True
+    if updated:
+        print("PalChaos installed. Start or restart Palworld to load it.", flush=True)
     else:
-        print(f"Found existing PalChaos at {mod}.", flush=True)
+        print("PalChaos is up to date.", flush=True)
+
+
+BUNDLED_MODS = ("PalChaos", "Chilli", "DuffyBall")
+
+
+def install_component(mods, name):
+    source = Path(__file__).resolve().parents[1] / "mod" / name
+    target = mods / name
+    files = {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()}
+    if Path("Scripts/main.lua") not in files or Path("enabled.txt") not in files:
+        raise ValueError("Incomplete PalChaos bundle. Download the launcher again.")
+    if name != "PalChaos":
+        folder = (target / "Scripts").resolve().as_posix() + "/"
+        literal = json.dumps(folder, ensure_ascii=False)
+        files[Path(f"Scripts/{name}_path.lua")] = f"return {literal}\n".encode()
+    if all((target / path).is_file() and (target / path).read_bytes() == data
+           for path, data in files.items()):
+        return False
+
+    # Stage on the same volume and retain local data such as per-save caches.
+    with TemporaryDirectory(dir=mods.parent) as temp:
+        stage = Path(temp) / name
+        if target.exists():
+            shutil.copytree(target, stage)
+        for path, data in files.items():
+            (stage / path).parent.mkdir(parents=True, exist_ok=True)
+            (stage / path).write_bytes(data)
+        if not target.exists():
+            stage.rename(target)
+            return True
+        backup = Path(mkdtemp(prefix="PalChaos-backup-", dir=mods.parent)) / name
+        target.rename(backup)
+        try:
+            stage.rename(target)
+        except OSError:
+            backup.rename(target)
+            raise
+    return True
 
 
 def connect_twitch(db, client_id, reconnect=False, *, pilot=False, show_rewards=True):

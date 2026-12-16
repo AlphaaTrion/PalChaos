@@ -539,6 +539,7 @@ local function spawn_hostile_member(index, count, species, level, group_evidence
     end
     local movement = pawn.CharacterMovement
     if not movement or not movement:IsValid() or not movement:IsMovingOnGround() then
+        if group_evidence and index > 1 then group_evidence.wait_for_ground = true end
         return false, 'player must be standing on the ground'
     end
     local expected_class = 'BP_' .. species .. '_C'
@@ -580,6 +581,10 @@ local function spawn_hostile_member(index, count, species, level, group_evidence
             {-12, radius, 0}, {12, radius, 0},
             {0, radius, -100}, {0, radius, 100},
             {-12, radius - 100, -100}, {12, radius - 100, -100},
+            -- Knockback near a ledge can leave the entire preferred arc over water.
+            {-45, 450, 0}, {45, 450, 0}, {-90, 450, 0}, {90, 450, 0},
+            {-135, 450, 0}, {135, 450, 0}, {180, 450, 0},
+            {0, 320, 0}, {90, 320, 0}, {-90, 320, 0}, {180, 320, 0},
         }) do
             local side, distance, height = math.rad(offset[1]), offset[2], offset[3]
             local candidate = {
@@ -781,6 +786,7 @@ function M.spawn_hostile_group(params)
     end
     local first = math.random(#roster)
     local members, outcomes, records, retried = {}, {}, {}, {}
+    local ground_retries = 0
     local next_index = 1
     local function start_member(index)
         local species = roster[(first + index - 2) % #roster + 1]
@@ -807,6 +813,14 @@ function M.spawn_hostile_group(params)
         -- Native placement is asynchronous. Let the previous actor resolve and
         -- initialize its wild controller before creating another handle.
         local previous = next_index - 1
+        -- Knockback can briefly lift the player during a group encounter.
+        -- Only retry before handle creation, with a shared limit for the group.
+        if not cancel and records[previous].wait_for_ground and ground_retries < 10 then
+            ground_retries = ground_retries + 1
+            outcomes[previous] = nil
+            start_member(previous)
+            return nil
+        end
         if not cancel and records[previous].missing_before_placement and not retried[previous] then
             retried[previous], outcomes[previous] = true, nil
             print('[PalChaos] replacing a handle that disappeared before any placement call\n')

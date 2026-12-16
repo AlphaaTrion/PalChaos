@@ -14,7 +14,7 @@ From the project root on Windows, run these commands.
 
 ```powershell
 py -3.14 -m pip install -r app/requirements-twitch.txt PyInstaller==6.22.3
-py -3.14 -m PyInstaller --noconfirm --onefile --name PalChaos --paths . --add-data 'mod/PalChaos:mod/PalChaos' --collect-all keyring --hidden-import win32ctypes.pywin32.win32cred app/launcher.py
+py -3.14 -m PyInstaller --noconfirm PalChaos.spec
 .\dist\PalChaos.exe --check
 py -3.14 -m pytest -q
 ```

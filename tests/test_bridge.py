@@ -448,11 +448,17 @@ def test_exploration_kit_reserves_shared_slots_and_confirms_every_item():
     (5, 5, 0, True, False),
     (5, 5, 1, True, True),
 ])
-def test_group_reports_distinct_evidence_counts(spawned, targeted, hits, cancel, expected):
+@pytest.mark.parametrize('knockback', [False, True])
+def test_group_reports_distinct_evidence_counts(spawned, targeted, hits, cancel, expected, knockback):
     lua = LuaRuntime(unpack_returned_tuples=True)
     game = lua.execute(Path('mod/PalChaos/Scripts/game.lua').read_text(encoding='utf-8-sig'))
-    setup = lua.eval('''function(game, spawned, targeted, hits)
+    setup = lua.eval('''function(game, spawned, targeted, hits, knockback)
         local function stub(index, count, species, level, evidence)
+            if knockback and index == 2 then
+                knockback = false
+                evidence.wait_for_ground = true
+                return false, 'player must be standing on the ground'
+            end
             return function(cancel)
                 if not cancel then
                     evidence.spawned = index <= spawned
@@ -478,8 +484,8 @@ def test_group_reports_distinct_evidence_counts(spawned, targeted, hits, cancel,
         end
         return game.spawn_hostile_group({count = 5})
     end''')
-    poll = setup(game, spawned, targeted, hits)
-    for _ in range(5):
+    poll = setup(game, spawned, targeted, hits, knockback)
+    for _ in range(5 + int(knockback)):
         result = poll(False, False)
         if result and result[0] is not None:
             break

@@ -18,23 +18,22 @@ if type(LoopAsync) ~= 'function' or type(ExecuteInGameThread) ~= 'function' then
     print('[PalChaos] Required UE4SS schedulers unavailable; bridge stopped\n')
 else
     local scheduled = false
-    local stamina_scheduled = false
+    -- Keep one game-thread callback outstanding across both update rates.
+    local ticks_until_poll = 0
     LoopAsync(16, function()
-        if stamina_scheduled or not game.stamina_active() then return false end
-        stamina_scheduled = true
-        local ok = pcall(ExecuteInGameThread, function()
-            stamina_scheduled = false
-            local worked, failure = pcall(game.tick_stamina)
-            if not worked then print('[PalChaos] stamina update error: ' .. tostring(failure) .. '\n') end
-        end)
-        if not ok then stamina_scheduled = false end
-        return false
-    end)
-    LoopAsync(500, function()
         if scheduled then return false end
+        ticks_until_poll = ticks_until_poll - 1
+        local poll_bridge = ticks_until_poll <= 0
+        if not poll_bridge and not game.stamina_active() then return false end
         scheduled = true
         local ok, err = pcall(ExecuteInGameThread, function()
+            if game.stamina_active() then
+                local updated, failure = pcall(game.tick_stamina)
+                if not updated then print('[PalChaos] stamina update error: ' .. tostring(failure) .. '\n') end
+            end
             local worked, failure = pcall(function()
+                if not poll_bridge then return end
+                ticks_until_poll = 30
                 guard.update(game.observe())
                 b.poll(function(callback) callback() end)
             end)
