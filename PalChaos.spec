@@ -1,7 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('mod/PalChaos', 'mod/PalChaos')]
+datas = [
+    ('mod/PalChaos', 'mod/PalChaos'),
+    ('dist/GDuffy-Models/GDuffyModels', 'mod/GDuffyModels'),
+]
 binaries = []
 hiddenimports = ['win32ctypes.pywin32.win32cred']
 tmp_ret = collect_all('keyring')

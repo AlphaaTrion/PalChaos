@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 import webbrowser
@@ -81,6 +82,16 @@ def ensure_game_loader(binary):
     return loader
 
 
+def bundled_components():
+    root = Path(__file__).resolve().parents[1] / "mod"
+    names = ("PalChaos", "GDuffyModels") if getattr(sys, "frozen", False) else ("PalChaos",)
+    components = [root / name for name in names]
+    for source in components:
+        if not all((source / path).is_file() for path in ("enabled.txt", "Scripts/main.lua")):
+            raise ValueError("The PalChaos download is incomplete. Download it again.")
+    return components
+
+
 def install_game_mod(game):
     game = game or find_game()
     if game is None:
@@ -88,16 +99,22 @@ def install_game_mod(game):
     binary = game / "Pal/Binaries/Win64"
     if not (binary / "Palworld-Win64-Shipping.exe").is_file():
         raise ValueError(f"Palworld executable not found under {binary}")
-    loader = ensure_game_loader(binary)
-    mod = loader / "Mods/PalChaos"
-    if not mod.exists():
-        source = Path(__file__).resolve().parents[1] / "mod/PalChaos"
-        shutil.copytree(source, mod)
-        print(f"Installed PalChaos in {mod}. Start or restart Palworld to load it.", flush=True)
-    elif not (mod / "Scripts/main.lua").is_file():
-        raise ValueError(f"PalChaos installation is incomplete at {mod}. See docs/manual-test.md.")
-    else:
-        print(f"Found existing PalChaos at {mod}.", flush=True)
+    components = bundled_components()
+    mods = ensure_game_loader(binary) / "Mods"
+    for source in components:
+        target = mods / source.name
+        if source.name == "PalChaos" and target.exists():
+            if not (target / "Scripts/main.lua").is_file():
+                raise ValueError(f"PalChaos installation is incomplete at {target}. See docs/manual-test.md.")
+        else:
+            for file in source.rglob("*"):
+                if file.is_file() and file.name != "enabled.txt":
+                    destination = target / file.relative_to(source)
+                    if not destination.is_file() or destination.read_bytes() != file.read_bytes():
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(file, destination)
+        (target / "enabled.txt").touch(exist_ok=True)
+    print("PalChaos is ready. Start or restart Palworld to load it.", flush=True)
 
 
 def connect_twitch(db, client_id, reconnect=False, *, pilot=False, show_rewards=True):
