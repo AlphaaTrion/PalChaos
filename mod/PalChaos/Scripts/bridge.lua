@@ -38,13 +38,14 @@ function M.new(dir, json, session, version, guard, effects)
         end
         local group = c.action == 'spawn_hostile_group'
         local stamina = c.action == 'reduce_stamina'
-        if (group or c.action == 'spawn_test_lamball') and (not effects or not effects[c.action]) then
-            return reject(c, 'unsupported', 'Character-manager spawn disabled after a UE4SS crash')
+        if (group or c.action == 'player_defeat') and (not effects or not effects[c.action]) then
+            return reject(c, 'unsupported', 'Effect unavailable')
         end
-        if (c.action == 'grant_test_wood' or c.action == 'inspect_test_wood'
-                or c.action == 'spawn_test_lamball' or group or stamina
+        if (group or stamina
                 or c.action == 'upgrade_random_stat' or c.action == 'grant_level_weapon'
-                or c.action == 'grant_exploration_kit') and effects and effects[c.action] then
+                or c.action == 'wanted' or c.action == 'player_defeat' or c.action == 'release_pal'
+                or c.action == 'immobilize' or c.action == 'spawn_lucky'
+                or c.action == 'grant_sphere' or c.action == 'grant_exploration_kit') and effects and effects[c.action] then
             if not guard or not guard.permits(c.world_session_id) then
                 return reject(c, 'not_ready', 'World session is no longer ready')
             end
@@ -56,12 +57,22 @@ function M.new(dir, json, session, version, guard, effects)
                 if type(count) ~= 'number' or count % 1 ~= 0 or count < 1 or count > 10 then
                     return reject(c, 'invalid_params', 'Expected a group size from 1 to 10')
                 end
+                local mode = c.params.level_mode
+                if mode ~= nil and (c.params.gift_band ~= nil or not (
+                    (mode == 'fixed15' and (count == 1 or count == 5)) or
+                    ((mode == 'match' or mode == 'bonus10') and count == 1))) then
+                    return reject(c, 'invalid_params', 'Unknown level policy')
+                end
                 local band = c.params.gift_band
                 if band ~= nil and (count ~= 1 or (band ~= 2 and band ~= 5)) then
                     return reject(c, 'invalid_params', 'Unknown gift encounter')
                 end
                 for key in pairs(c.params) do
-                    if key ~= 'count' and key ~= 'gift_band' then return reject(c, 'invalid_params', 'Unexpected group parameter') end
+                    if key ~= 'count' and key ~= 'gift_band' and key ~= 'level_mode' then return reject(c, 'invalid_params', 'Unexpected group parameter') end
+                end
+            elseif c.action == 'grant_sphere' then
+                if type(c.params.item) ~= 'string' or next(c.params, 'item') or next(c.params) ~= 'item' then
+                    return reject(c, 'invalid_params', 'Expected one sphere type')
                 end
             elseif stamina then
                 if not ((c.params.percent == 25 and c.params.seconds == 30)
@@ -76,19 +87,12 @@ function M.new(dir, json, session, version, guard, effects)
             elseif next(c.params) ~= nil then
                 return reject(c, 'invalid_params', 'No parameters expected')
             end
-            if c.action == 'inspect_test_wood' then
-                local ok, success, message = pcall(effects.inspect_test_wood)
-                if not ok or not success then
-                    return response(c.id, 'failed', 'inspection_failed', ok and message or tostring(success))
-                end
-                return response(c.id, 'succeeded', 'ok', message)
-            end
             local ok, success, message = pcall(effects[c.action], c.params)
             if ok and type(success) == 'function' then
                 check_effect = function()
                     if not guard.permits(c.world_session_id) then
-                        local checked, confirmed, detail = pcall(success, true, group or c.action == 'spawn_test_lamball')
-                        if checked and confirmed == true and (group or c.action == 'spawn_test_lamball') then
+                        local checked, confirmed, detail = pcall(success, true, group or c.action == 'player_defeat')
+                        if checked and confirmed == true and (group or c.action == 'player_defeat') then
                             return response(c.id, 'succeeded', 'ok', detail)
                         end
                         return response(c.id, 'unknown', 'world_changed',

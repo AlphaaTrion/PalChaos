@@ -1,0 +1,30 @@
+{
+  "metadata": {
+    "message_id": "palchaos-mock-resub",
+    "message_type": "notification",
+    "subscription_type": "channel.subscription.message",
+    "subscription_version": "1"
+  },
+  "payload": {
+    "subscription": {
+      "type": "channel.subscription.message",
+      "version": "1",
+      "condition": {
+        "broadcaster_user_id": "100001"
+      }
+    },
+    "event": {
+      "broadcaster_user_id": "100001",
+      "user_id": "2345",
+      "user_name": "MockViewer",
+      "tier": "1000",
+      "cumulative_months": 12,
+      "streak_months": null,
+      "duration_months": 1,
+      "message": {
+        "text": "",
+        "emotes": null
+      }
+    }
+  }
+}

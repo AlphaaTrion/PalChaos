@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from lupa import LuaRuntime
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.bridge_cli import publish, read_status
+from app.bridge_io import publish, read_status
 
 @pytest.fixture
 def bridge(tmp_path):
@@ -41,7 +41,7 @@ def test_deferred_effect_keeps_mailbox_until_verification(tmp_path):
             permits = function(id) return id == 'world' end,
             status = function() return {ready = true} end,
         }, {
-            spawn_test_lamball = function()
+            spawn_lucky = function()
                 calls = calls + 1
                 assert(calls == 1)
                 local checks = 0
@@ -57,7 +57,7 @@ def test_deferred_effect_keeps_mailbox_until_verification(tmp_path):
     schedule = lua.eval('function(callback) callback() end')
     request = tmp_path / 'command.json'
     result = tmp_path / 'result.json'
-    publish(request, command(action='spawn_test_lamball', world_session_id='world'))
+    publish(request, command(action='spawn_lucky', world_session_id='world'))
     for _ in range(2):
         instance.poll(schedule)
         assert request.exists()
@@ -146,6 +146,8 @@ def test_bridge_arms_only_current_ready_session(tmp_path):
     (1, 0, 1, None, 5), (2, 0, 12, None, 12), (5, 0, 12, None, 12),
     (10, 0, 12, None, 12), (10, 2, 12, None, 12), (10, -2, 12, None, 12),
     (1, 0, 30, None, 30), (1, 0, 30, 2, 35), (1, 0, 30, 5, 40),
+    (1, 0, 1, "match", 1), (5, 0, 54, "fixed15", 15), (1, 0, 61, "fixed15", 15),
+    (1, 0, 72, "bonus10", 80), (1, 0, 15, "bonus10", 25),
     (1, 0, 72, 5, 75), (1, 0, 78, 5, 78),
 ])
 def test_group_waits_for_each_member_and_never_repeats_partial(
@@ -156,6 +158,12 @@ def test_group_waits_for_each_member_and_never_repeats_partial(
     codec = lua.execute((scripts / "json.lua").read_text())
     bridge = lua.execute((scripts / "bridge.lua").read_text())
     guard, get_calls = lua.eval("""function(game, fail_index, player_level, gift_band, expected_level)
+            function StaticFindObject()
+                return {GetGameSetting=function(_, player)
+                    assert(player and player.GetCharacterParameterComponent)
+                    return {IsValid=function() return true end, CharacterMaxLevel=80}
+                end}
+            end
             local calls = 0
             local seen = {}
             local previous
@@ -186,7 +194,7 @@ def test_group_waits_for_each_member_and_never_repeats_partial(
                 return index ~= fail_index, 'evidence for Pal ' .. index
             end
         end
-            assert(debug.setupvalue(game.spawn_test_lamball, 1, stub) == 'spawn_hostile_member')
+            assert(debug.setupvalue(game.spawn_lucky, 1, stub) == 'spawn_hostile_member')
             for index = 1, math.huge do
                 local name = debug.getupvalue(game.spawn_hostile_group, index)
                 if name == 'local_player' then
@@ -209,7 +217,7 @@ def test_group_waits_for_each_member_and_never_repeats_partial(
     result = tmp_path / "result.json"
     params = {"count": count}
     if gift_band:
-        params["gift_band"] = gift_band
+        params["level_mode" if isinstance(gift_band, str) else "gift_band"] = gift_band
     publish(request, command(action="spawn_hostile_group", world_session_id="world", params=params))
     instance.poll(scheduler)
     instance.poll(scheduler)
@@ -260,7 +268,7 @@ def test_stamina_modifier_restores_on_expiry_or_world_change(tmp_path, percent, 
             if path == 'test.component' then return component end
             return {IsValid = function() return true end,
                 Convert_FixedPoint64ToFloat = function(_, value) return value end,
-                IsMultiplayer = function() return false end,
+                IsMultiplayer = function() return not ready end,
                 GetRealTimeSeconds = function() return time end}
         end
         return {permits = function() return ready end, status = function() return {ready = ready} end},
@@ -276,18 +284,18 @@ def test_stamina_modifier_restores_on_expiry_or_world_change(tmp_path, percent, 
     assert maximum() == reduced
     set_time(100 + seconds - .1, True)
     refresh(1)
-    game.tick_stamina()
+    game.tick_effects()
     assert maximum() == reduced
     instance.poll(scheduler)
     assert maximum() == reduced
     refresh(0)
-    game.tick_stamina()
+    game.tick_effects()
     assert maximum() == reduced
-    assert not (tmp_path / "result.json").exists()
+    assert json.loads((tmp_path / "result.json").read_text())["code"] == "ok"
+    assert game.timed_effect_active()
     set_time(100 + seconds if not cancel else 100 + seconds - .05, not cancel)
-    instance.poll(scheduler)
-    answer = json.loads((tmp_path / "result.json").read_text())
-    assert answer["code"] == ("world_changed" if cancel else "ok")
+    game.tick_effects()
+    assert not game.timed_effect_active()
     assert maximum() == 120
 
 
@@ -469,7 +477,7 @@ def test_group_reports_distinct_evidence_counts(spawned, targeted, hits, cancel,
                 return nil
             end
         end
-        assert(debug.setupvalue(game.spawn_test_lamball, 1, stub) == 'spawn_hostile_member')
+        assert(debug.setupvalue(game.spawn_lucky, 1, stub) == 'spawn_hostile_member')
         for i = 1, math.huge do
             local name = debug.getupvalue(game.spawn_hostile_group, i)
             if name == 'local_player' then
@@ -493,3 +501,254 @@ def test_group_reports_distinct_evidence_counts(spawned, targeted, hits, cancel,
         result = poll(True, True)
     assert result[0] is expected
     assert f'Spawned {spawned}/5; targeted player {targeted}/5; confirmed hits {hits}/5' in result[1]
+
+
+@pytest.mark.parametrize("setting", ["true", "nil", "0", '"false"', "false"])
+def test_defeat_requires_explicit_non_hardcore(setting):
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    game = lua.execute(Path("mod/PalChaos/Scripts/game.lua").read_text(encoding="utf-8-sig"))
+    lua.globals().game = game
+    lua.execute("""
+        kills = 0
+        local yes = function() return true end
+        local component = {IsValid=yes, IsDead=function() return kills > 0 end,
+                           IsDying=function() return false end}
+        local pawn = {IsValid=yes, GetCharacterParameterComponent=function() return component end}
+        local controller = {IsValid=yes, IsLocalPlayerController=yes, HasAuthority=yes,
+                            Pawn=pawn, SelfKillPlayer=function() kills=kills+1 end}
+        function FindAllOf() return {controller} end
+        function StaticFindObject()
+            return {GetOptionWorldSettings=function() return {bHardcore=""" + setting + """} end}
+        end
+        function game.spawn_hostile_group(params)
+            assert(params.count == 1 and params.level_mode == 'bonus10')
+            return 'fallback'
+        end
+    """)
+    result = game.player_defeat()
+    assert lua.globals().kills == int(setting == "false")
+    if setting == "false":
+        assert result(True)[0] is True
+    elif setting == "true":
+        assert result == "fallback"
+    else:
+        assert result[0] is False
+
+
+@pytest.mark.parametrize("expire", ["time", "death", "travel", "multiplayer"])
+def test_movement_refresh_and_cleanup(expire):
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    game = lua.execute(Path("mod/PalChaos/Scripts/game.lua").read_text())
+    lua.execute("""
+        now, reason = 0, ''
+        local function yes() return true end
+        local flags = {IsValid=yes}
+        for _, row in ipairs({{'SetMoveDisableFlag','IsMoveDisabled'},
+            {'SetJumpDisableFlag','IsJumpDisabled'}, {'SetStepDisableFlag','IsStepDisabled'},
+            {'SetDisableRide','IsDisableRide'}}) do
+            flags[row[1]] = function(_, key, on)
+                assert(key == 'PalChaosImmobilize')
+                flags[row[2]] = function() return on end
+            end
+        end
+        function locked(on)
+            return flags:IsMoveDisabled()==on and flags:IsJumpDisabled()==on
+                and flags:IsStepDisabled()==on and flags:IsDisableRide()==on
+        end
+        function FName(key) return key end
+        local pawn = {IsValid=yes, GetAddress=function() return 1 end,
+            CharacterMovement=flags, ['Rider Component']=flags,
+            GetCharacterParameterComponent=function() return {IsValid=yes,
+                IsDead=function() return reason=='death' end, IsDying=function() return false end} end}
+        controller = {IsValid=yes, IsLocalPlayerController=yes, HasAuthority=yes, Pawn=pawn}
+        function FindAllOf() return {controller} end
+        function StaticFindObject() return {GetRealTimeSeconds=function() return now end,
+            IsMultiplayer=function() return reason=='multiplayer' end} end
+    """)
+    assert game.immobilize()[0]
+    lua.globals().now = 20
+    assert game.immobilize()[0]
+    lua.globals().now = 49
+    game.tick_effects()
+    assert lua.globals().locked(True)
+    lua.globals().reason = expire
+    lua.execute("if reason=='travel' then controller.Pawn=nil elseif reason=='time' then now=50 end")
+    game.tick_effects()
+    assert lua.globals().locked(False) and not game.timed_effect_active()
+
+
+@pytest.mark.parametrize("mode", ["summoned", "riding", "random", "missing", "empty", "blocked", "wrong_ai", "timeout", "standby", "inactive_ai", "spawn_error", "no_group", "refused", "changed_group", "not_wild"])
+def test_party_release_uses_original_individual(mode):
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    game = lua.execute(Path("mod/PalChaos/Scripts/game.lua").read_text(encoding="utf8"))
+    lua.globals().mode = mode
+    lua.execute("""
+        local function yes() return true end
+        local function no() return false end
+        local obj = {IsValid=yes, HasAuthority=yes, IsLocalPlayerController=yes,
+            IsRiding=function() return mode=='riding' end, IsMultiplayer=no,
+            GetAddress=function() return 123 end, GetFullName=function() return 'Actor world' end,
+            IsMovingOnGround=yes, K2_FindFloor=function(_,_,f) f.bWalkableFloor=true f.bBlockingHit=true end,
+            K2_GetActorLocation=function() return {X=0,Y=0,Z=0} end,
+            GetActorForwardVector=function() return {X=1,Y=0} end,
+            GetMaxOtomoNum=function() return 5 end, IsLocked=no, IsDead=no, IsDying=no,
+            IsOtomo=no,IsPlayersOtomo=no,CanDropOtomoPal_ForLocalPlayer=yes,
+            GetLevel=function() return 6 end, ToString=function() return mode=='wrong_ai' and 'other' or 'BP_MonsterAIController_Wild_C' end,
+            SaveParameter={OwnerPlayerUId={A=2,B=3,C=4,D=5},IsPlayer=false}}
+        obj.CharacterMovement,obj.Pawn,obj.Controller=obj,obj,obj
+        for _,k in ipairs({'GetWorld','GetClass','GetFName','GetOtomoHolderComponent','GetCharacterManager',
+            'TryGetIndividualParameter','GetOtomoIndividualCharacterSlot','GetCharacterParameterComponent',
+            'GetIndividualParameter','GetHandle','GetCharacterID'}) do obj[k]=function() return obj end end
+        local live=mode=='summoned'
+        occupied=mode~='empty'
+        function obj:GetOtomoIndividualHandle(i) if occupied and i==4 then return self end end
+        function obj:TryGetSpawnedOtomoHandle()
+            if mode=='missing' then return {IsValid=yes,GetAddress=function() return 345 end} end
+            if live then return self end
+        end
+        function obj:InactivateCurrentOtomo() live=false end
+        function obj:TryGetIndividualActor() if live or spawned or (mode=='standby' and occupied) then return self end end
+        function obj:GetSlotId() return {SlotIndex=4} end
+        function obj:Tmp_EmptySlot(id) assert(not spawned and id.SlotIndex==4) occupied=mode=='blocked' end
+        function obj:SpawnCharacterByHandle(h,opts) assert(h==obj and not occupied and opts.ControllerClass==obj)
+            if mode=='spawn_error' then error('spawn failed') end
+            spawned=true end
+        function obj:DespawnCharacterByHandle(h) assert(h==obj) spawned=false end
+        function obj:AddOtomoHandleToFreeSlot(h) assert(h==obj and self.SaveParameter.OwnerPlayerUId.A==2) occupied=true return true end
+        function obj:IsInactiveOtomo() return not live end
+        function obj:SetActiveAI(v) active=v end
+        function obj:IsActiveAI() return active and mode~='inactive_ai' end
+        function obj:PlayDefaultAction() assert(active) playing=true end
+        function obj:GetAIActionComponent() return self end
+        action={IsValid=yes,InitEnd=true,SpawnedPosition={},SpawnerLocation={},IsTickStop=true,
+            GetClass=function(self) return self end,GetFName=function(self) return self end,
+            ToString=function() return 'BP_AIAction_WildLife_C' end}
+        function obj:GetCurrentAction_BP() if playing then return action end end
+        local neutral={A=9,B=8,C=7,D=6}
+        local guild={A=2,B=1,C=4,D=3}
+        local resident={IsValid=yes,IsDead=no,GetGroupType=function() return 1 end,
+            GetGroupId=function() return neutral end}
+        local animal={IsValid=yes,HasAuthority=yes,GetIndividualParameter=function() return resident end,
+            GetCharacterParameterComponent=function(self) return self end}
+        function obj:GetGroupType() return transferred and 1 or 4 end
+        function RegisterHook(path,fn) if path:find('OnDamage') then hit=fn end end
+        function ExecuteInGameThread(fn) fn() end
+        function obj:AddTargetPlayer_ForEnemy(player) assert(player==self) end
+        function obj:ForceBattleStartToTarget(player) assert(player==self) retaliation=(retaliation or 0)+1 end
+        function strike(amount,other)
+            local attacker=other and {IsValid=yes,GetFullName=function() return 'Other' end} or obj
+            hit(nil,{get=function() return {Attacker=attacker,Defender=obj,ActualDamage=amount} end})
+        end
+        obj.SaveParameter.SlotId={SlotIndex=4,ContainerId={ID={A=9,B=8,C=7,D=6}}}
+        obj.SaveParameter.OldOwnerPlayerUIds={guild,Empty=function(self) assert(transferred) self[1]=nil end}
+        function obj:IsWildNPC(actor)
+            checkedWild=true
+            local slot=self.SaveParameter.SlotId
+            return actor==obj and mode~='not_wild' and transferred and slot.SlotIndex==-1
+                and slot.ContainerId.ID.A==0 and #self.SaveParameter.OldOwnerPlayerUIds==0
+        end
+        function obj:GetGroupId() return transferred and neutral or guild end
+        function obj:GetWildGroupGuid() if mode=='changed_group' and spawned then return guild end return neutral end
+        function obj:GetDistanceTo() return 100 end
+        function obj:IsSpawned() return mode~='no_group' end
+        function obj:AddGroupCharacterByGroupId(h,id)
+            assert(h==obj and id.A==9 and not occupied and playing and not action.IsTickStop)
+            assert(self.SaveParameter.OwnerPlayerUId.A==0)
+            transferred=mode~='refused'
+        end
+        function FindAllOf(kind)
+            if kind=='BP_MonsterAIController_Wild_C' then return {{IsValid=yes,Pawn=animal}} end
+            return {obj}
+        end
+        function StaticFindObject() return obj end
+        pal=obj
+    """)
+    result = game.release_pal()
+    if mode in ("empty", "missing", "riding", "no_group"):
+        assert result[0] is False and not lua.globals().spawned
+        return
+    for tick in range(6):
+        outcome = result(mode == "timeout" and tick == 2 or tick == 5)
+        if outcome is not None:
+            break
+    state = lua.globals()
+    if mode == "not_wild":
+        assert outcome[0] is False and state.checkedWild and not state.occupied
+    elif mode in ("blocked", "wrong_ai", "timeout", "inactive_ai", "spawn_error", "refused", "changed_group"):
+        assert outcome[0] is False
+        assert state.occupied and not state.spawned
+        assert state.pal.SaveParameter.OwnerPlayerUId.A == 2
+        assert len(state.pal.SaveParameter.OldOwnerPlayerUIds) == 1
+    else:
+        assert outcome[0] is True and state.checkedWild
+        assert not state.occupied and state.spawned and state.playing and state.transferred
+        assert state.pal.SaveParameter.OwnerPlayerUId.A == 0
+        assert state.action.SpawnedPosition.X == state.action.SpawnerLocation.X == 0
+        assert state.action.WalkingRadius > 0 and not state.action.IsTickStop
+        state.strike(0, False)
+        state.strike(10, True)
+        assert not state.retaliation
+        state.strike(10, False)
+        state.strike(10, False)
+        assert state.retaliation == 1
+
+
+@pytest.mark.parametrize("level", [0, 4, 5])
+def test_wanted_bonus_requires_confirmed_cap(level):
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    game = lua.execute(Path("mod/PalChaos/Scripts/game.lua").read_text(encoding="utf-8-sig"))
+    lua.globals().game = game
+    lua.globals().level = level
+    lua.execute("""
+        local function yes() return true end
+        local handle = {IsValid=yes, GetIndividualID=function() return 1 end}
+        local pawn = {IsValid=yes, GetCharacterParameterComponent=function()
+            return {IndividualHandle=handle}
+        end}
+        function FindAllOf()
+            return {{IsValid=yes, IsLocalPlayerController=yes, HasAuthority=yes, Pawn=pawn}}
+        end
+        local police = {IsValid=yes, SpawnedPoliceWantedLevels={ForEach=function(_, visit)
+            visit(1, {get=function() return level end})
+        end}, SpawnedPolices={ForEach=function() end}}
+        local law = {IsValid=yes, GetClass=function(self) return self end,
+            GetFName=function(self) return self end,
+            ToString=function() return 'BP_WorldSecurityLaw_KillPolice_C' end}
+        local security = {IsValid=yes, GetPoliceSpawner=function() return police end,
+            Laws={ForEach=function(_, visit) visit(1, {get=function() return law end}) end}}
+        function StaticFindObject()
+            return {IsWantedCharacter=yes, GetWorldSecuritySystem=function() return security end}
+        end
+        now = 100
+        os.time = function() return now end
+        spawns = 0
+        game.spawn_hostile_group = function(params)
+            assert(params.count == 1 and params.level_mode == 'bonus10')
+            spawns = spawns + 1
+            return true, 'bonus'
+        end
+    """)
+    result = game.wanted()
+    if level == 4:
+        lua.globals().now = 113
+        assert result(False) == (False, "PIDF increase unconfirmed")
+    elif level == 0:
+        assert result == (False, "PIDF level unavailable")
+    else:
+        assert result == (True, "bonus")
+    assert lua.globals().spawns == int(level == 5)
+
+def test_lucky_quivern_is_fixed_level_five():
+    lua = LuaRuntime()
+    game = lua.execute(Path("mod/PalChaos/Scripts/game.lua").read_text())
+    lua.eval("""function(game)
+        local calls = 0
+        local function spawn(index, count, species, level, evidence, lucky)
+            calls = calls + 1
+            assert(index == 1 and count == 1 and species == 'SkyDragon')
+            assert(level == 5 and lucky == true)
+            return true
+        end
+        assert(debug.setupvalue(game.spawn_lucky, 1, spawn) == 'spawn_hostile_member')
+        assert(game.spawn_lucky() and calls == 1)
+    end""")(game)

@@ -1,12 +1,12 @@
 """Guided local installation and Twitch authorization for PalChaos."""
 
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
 import shutil
-from tempfile import TemporaryDirectory, mkdtemp
+import sys
+from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 import webbrowser
 from zipfile import ZipFile
@@ -17,7 +17,7 @@ else:
     import twitch_eventsub
 
 SHARED_CLIENT_ID = "khbj9a98vbl62rgb0sxcrkm1u3qglt"
-EVENTS = ("channel.cheer", "channel.subscribe", "channel.subscription.gift")
+EVENTS = ("channel.cheer", "channel.subscribe", "channel.subscription.message", "channel.subscription.gift")
 REWARD_EVENT = "channel.channel_points_custom_reward_redemption.add"
 LOADER_URL = ("https://github.com/Okaetsu/RE-UE4SS/releases/download/"
               "palworld-4.0.0/UE4SS-Palworld.zip")
@@ -82,6 +82,18 @@ def ensure_game_loader(binary):
     return loader
 
 
+def bundled_components():
+    root = Path(__file__).resolve().parents[1] / "mod"
+    components = [root / "PalChaos"]
+    if getattr(sys, "frozen", False) and root.is_dir():
+        components.extend(sorted(path for path in root.iterdir()
+                                 if path.is_dir() and path.name != "PalChaos"))
+    for source in components:
+        if not all((source / path).is_file() for path in ("enabled.txt", "Scripts/main.lua")):
+            raise ValueError("The PalChaos download is incomplete. Download it again.")
+    return components
+
+
 def install_game_mod(game):
     game = game or find_game()
     if game is None:
@@ -89,55 +101,24 @@ def install_game_mod(game):
     binary = game / "Pal/Binaries/Win64"
     if not (binary / "Palworld-Win64-Shipping.exe").is_file():
         raise ValueError(f"Palworld executable not found under {binary}")
-    loader = ensure_game_loader(binary)
-    mods = loader / "Mods"
-    mods.mkdir(exist_ok=True)
-    updated = False
-    for name in BUNDLED_MODS:
-        if install_component(mods, name):
-            updated = True
-    if updated:
-        print("PalChaos installed. Start or restart Palworld to load it.", flush=True)
-    else:
-        print("PalChaos is up to date.", flush=True)
-
-
-BUNDLED_MODS = ("PalChaos", "Chilli", "DuffyBall")
-
-
-def install_component(mods, name):
-    source = Path(__file__).resolve().parents[1] / "mod" / name
-    target = mods / name
-    files = {path.relative_to(source): path.read_bytes() for path in source.rglob("*") if path.is_file()}
-    if Path("Scripts/main.lua") not in files or Path("enabled.txt") not in files:
-        raise ValueError("Incomplete PalChaos bundle. Download the launcher again.")
-    if name != "PalChaos":
-        folder = (target / "Scripts").resolve().as_posix() + "/"
-        literal = json.dumps(folder, ensure_ascii=False)
-        files[Path(f"Scripts/{name}_path.lua")] = f"return {literal}\n".encode()
-    if all((target / path).is_file() and (target / path).read_bytes() == data
-           for path, data in files.items()):
-        return False
-
-    # Stage on the same volume and retain local data such as per-save caches.
-    with TemporaryDirectory(dir=mods.parent) as temp:
-        stage = Path(temp) / name
-        if target.exists():
-            shutil.copytree(target, stage)
-        for path, data in files.items():
-            (stage / path).parent.mkdir(parents=True, exist_ok=True)
-            (stage / path).write_bytes(data)
-        if not target.exists():
-            stage.rename(target)
-            return True
-        backup = Path(mkdtemp(prefix="PalChaos-backup-", dir=mods.parent)) / name
-        target.rename(backup)
-        try:
-            stage.rename(target)
-        except OSError:
-            backup.rename(target)
-            raise
-    return True
+    components = bundled_components()
+    mods = ensure_game_loader(binary) / "Mods"
+    for source in components:
+        target = mods / source.name
+        if source.name == "PalChaos" and target.exists():
+            if not (target / "Scripts/main.lua").is_file():
+                raise ValueError("PalChaos installation is incomplete. Close Palworld and reinstall PalChaos.")
+        for file in source.rglob("*"):
+            if file.is_file() and file.name != "enabled.txt":
+                destination = target / file.relative_to(source)
+                if not destination.is_file() or destination.read_bytes() != file.read_bytes():
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(file, destination)
+        if source.name == "PalChaos":
+            for retired in ("probe.lua", "lucky_once.lua"):
+                (target / "Scripts" / retired).unlink(missing_ok=True)
+        (target / "enabled.txt").touch(exist_ok=True)
+    print("PalChaos is ready. Start or restart Palworld to load it.", flush=True)
 
 
 def connect_twitch(db, client_id, reconnect=False, *, pilot=False, show_rewards=True):
@@ -150,7 +131,7 @@ def connect_twitch(db, client_id, reconnect=False, *, pilot=False, show_rewards=
         try:
             oauth.ensure_valid()
         except twitch_eventsub.TwitchError as error:
-            raise twitch_eventsub.TwitchError(f"{error} Run setup --reconnect to renew authorization or switch channels.") from error
+            raise twitch_eventsub.TwitchError(f"{error} Choose R in the launcher to renew access or switch channels.") from error
     else:
         print("Use the Twitch account for the channel you want PalChaos to read.", flush=True)
         oauth.authorize(show=lambda message: print(message, flush=True), open_browser=webbrowser.open)
@@ -169,7 +150,7 @@ def connect_twitch(db, client_id, reconnect=False, *, pilot=False, show_rewards=
     if pilot and show_rewards:
         rewards = oauth.custom_rewards()
         if not rewards:
-            print("No custom rewards found. Create a test reward on Twitch and rerun setup --pilot.", flush=True)
+            print("No custom rewards found. Create a custom reward on Twitch and reconnect.", flush=True)
         for reward in rewards:
             print(f"Reward {reward['id']}  {reward['title']!r}", flush=True)
     return oauth.broadcaster

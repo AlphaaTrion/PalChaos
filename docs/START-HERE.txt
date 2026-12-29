@@ -1,93 +1,48 @@
-PALCHAOS V1 STREAMER TEST
+PALCHAOS | STREAMER GUIDE
 
-This pilot connects one custom Twitch Channel Points reward to one
-exploration kit in your solo Palworld save. The kit contains 20 Baked
-Berries, 5 Recovery Meds, and 10 Pal Spheres. You can run the local test
-for free. The live test uses Channel Points.
+Before you start
+Back up your save. Live effects can defeat you or permanently release
+a party Pal. Only use a solo world with Multiplayer turned off.
 
-1. OPEN PALCHAOS
+Installation
+1. Close Palworld and extract PalChaos.zip. Open PalChaos.exe.
+2. The launcher finds your Steam installation and installs PalChaos.
+   If prompted, select the Palworld folder from Steam's Manage >
+   Browse local files. A clean install downloads and verifies UE4SS
+   4.0.0. A working UE4SS installation is preserved.
+3. Start Palworld and load your solo world. Keep the launcher open.
 
-   You need Palworld on Windows through Steam. Close the game and
-   double-click PalChaos.exe. The launcher finds Palworld in your
-   Steam libraries. On a clean install, it downloads and verifies
-   Palworld UE4SS 4.0.0, then installs the bundled PalChaos mod.
-   It preserves an existing UE4SS installation.
+Choose one mode
+L   Live Bits, subscriptions and gifts. See the effects below.
+P   Channel Points. Pick one enabled custom reward from the list.
+    Each redemption gives 20 Baked Berries, 5 Recovery Meds and
+    10 Pal Spheres. Leave room for all three items.
+R   Switch accounts or renew Twitch access. Reopen the launcher and
+    choose L to use live Bits, subscriptions and gifts.
 
-   If asked for an installation folder, enter the top-level Palworld
-   folder. In Steam, right-click Palworld and select Manage >
-   Browse local files to find it.
-
-2. RUN THE FREE TEST
-
-   Start or restart Palworld. Create a disposable solo world named
-   PalChaos Test and turn Multiplayer off. Load into the world and
-   leave room in your inventory for the three kit items.
-
-   In the launcher, enter 2 for Run a free in-game test. Check that
-   your inventory gained 20 Baked Berries, 5 Recovery Meds, and
-   10 Pal Spheres. Note the new totals before the live test.
-
-3. CREATE A TWITCH TEST REWARD
-
-   Use the Twitch Affiliate or Partner account that owns the channel.
-   In Creator Dashboard, open Viewer Rewards > Power-ups & Channel
-   Points, then Manage Rewards > Add New Custom Reward. Enable Channel
-   Points and the reward.
-
-   You can use any title. PalChaos Test - Exploration Kit is easy to
-   spot. Set a low cost and turn off required text input for this
-   test. You can also use an existing enabled custom reward.
-
-   Twitch's guide:
-   https://help.twitch.tv/s/article/channel-points-guide?language=en_US
-
-4. CONNECT AND REDEEM ONCE
-
-   With PalChaos Test loaded, enter 1 for Connect Twitch and start
-   the Channel Points pilot. Your browser should open to Twitch with
-   the activation code filled in. Sign in as the broadcaster and
-   approve PalChaos. If the browser fails to open, follow the link
-   and code instructions printed by the launcher.
-
-   Back in the launcher, enter the number beside your test reward.
-   Only the selected reward triggers PalChaos. Keep the window open
-   and wait for "Twitch EventSub connected."
-
-   On your Twitch channel page, open the Channel Points menu at the
-   bottom of chat and redeem that exact reward once. Use a viewer
-   account with enough points if needed. Check that the inventory
-   gained another 20 Baked Berries, 5 Recovery Meds, and 10 Pal Spheres.
-   Record the before and after counts. Press Ctrl+C in the launcher
-   when you're done.
-
-5. REPORT YOUR RESULT
-
-   Send back whether the free test and live redemption each passed,
-   the reward name, and the three inventory changes. If a step fails,
-   include the exact launcher message or a screenshot. Keep any
-   Twitch activation code out of the screenshot.
-
-TROUBLESHOOTING
-
-* Existing or partial loader files. Restore your existing UE4SS
-  installation, or back it up and remove the conflicting files before
-  running PalChaos again.
-* No ready solo world. Confirm Multiplayer is off and your character
-  is loaded into the world. Restart Palworld if the launcher just
-  installed the mod.
-* Wrong Twitch account or expired authorization. Reopen PalChaos and
-  choose option 3 to switch accounts or renew consent.
-* No rewards listed or HTTP 403. Check that you connected the correct
-  broadcaster account, completed Affiliate or Partner onboarding, and
-  created an enabled custom reward.
-* Redemption appears on Twitch but no items arrive. Confirm you
-  selected that exact reward, the launcher was connected before the
-  redemption, and there was room for the full kit. Save the launcher
-  output for the test report before retrying.
+Sign in with the Twitch account that owns the channel. If the browser
+does not open, follow the activation instructions in the launcher.
+Wait for Twitch EventSub to connect. Press Ctrl+C to stop.
+If your reward is missing, check that Channel Points and the custom
+reward are enabled for the connected broadcaster.
 
 LIVE BITS AND SUBSCRIPTIONS
 
-Choose option 4 for live Cheers, new subscriptions and gift bundles.
-Use a solo test save. Effects include hostile groups and permanent
-rewards. Wait for Twitch EventSub connected before testing. Press
-Ctrl+C to stop. Option 1 runs the separate Channel Points pilot.
+A shared resub notice triggers one level-matched hostile Pal.
+Silent renewals do not trigger an effect.
+Use a solo save. Each event triggers only the highest matching band.
+50 Bits give one random Sphere. 100 give an exploration kit.
+200 halve stamina for two minutes. 500 lock movement for 30 seconds.
+1,000 trigger a PIDF pursuit. All direct sub tiers spawn one hostile
+at your level. Gift bundles have these effects.
+1-4     Five level-15 hostiles
+5-9     One level-5 Lucky Quivern
+10-14   One level-15 hostile
+15-19   Instant defeat with normal penalties (Hardcore substitutes a hostile)
+20+     Release the summoned Pal or a random living party Pal into the wild.
+        It may disappear permanently. Mounted players are skipped.
+Separate events queue in arrival order. The first can start right away.
+By default, starts are at least 30 seconds apart. A long effect or the
+spawn budget can delay the next one. Up to 50 jobs can be pending,
+including the active job. Changing worlds or restarting the worker
+cancels waiting jobs.

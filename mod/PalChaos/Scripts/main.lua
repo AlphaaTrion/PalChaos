@@ -1,13 +1,13 @@
--- PalChaos diagnostic bridge. No game mutation is enabled.
+-- PalChaos solo-world command bridge.
 local json = require('json')
 local bridge = require('bridge')
 local session_state = require('session')
 local game = require('game')
 local dir = os.getenv('LOCALAPPDATA') .. '/PalChaos/bridge'
-local version = '0.1.0-dev'
+local version = '1.0.0'
 math.randomseed(os.time())
 local session = string.format('%x-%08x-%08x', os.time(), math.random(0, 0x7fffffff), math.random(0, 0x7fffffff))
-print('[PalChaos] ' .. version .. ' diagnostic bridge starting; game effects disabled\n')
+print('[PalChaos] ' .. version .. ' bridge starting, waiting for a ready solo world\n')
 local sequence = 0
 local guard = session_state.new(function()
     sequence = sequence + 1
@@ -24,12 +24,12 @@ else
         if scheduled then return false end
         ticks_until_poll = ticks_until_poll - 1
         local poll_bridge = ticks_until_poll <= 0
-        if not poll_bridge and not game.stamina_active() then return false end
+        if not poll_bridge and not game.timed_effect_active() then return false end
         scheduled = true
         local ok, err = pcall(ExecuteInGameThread, function()
-            if game.stamina_active() then
-                local updated, failure = pcall(game.tick_stamina)
-                if not updated then print('[PalChaos] stamina update error: ' .. tostring(failure) .. '\n') end
+            if game.timed_effect_active() then
+                local updated, failure = pcall(game.tick_effects)
+                if not updated then print('[PalChaos] timed effect update error: ' .. tostring(failure) .. '\n') end
             end
             local worked, failure = pcall(function()
                 if not poll_bridge then return end
@@ -44,5 +44,3 @@ else
         return false
     end)
 end
-
-require('probe')

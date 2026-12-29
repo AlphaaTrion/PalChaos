@@ -12,6 +12,7 @@ IDENTITY = "https://id.twitch.tv/oauth2"
 SUBSCRIPTIONS = {
     "channel.cheer": "bits:read",
     "channel.subscribe": "channel:read:subscriptions",
+    "channel.subscription.message": "channel:read:subscriptions",
     "channel.subscription.gift": "channel:read:subscriptions",
     "channel.channel_points_custom_reward_redemption.add": "channel:read:redemptions",
 }
@@ -61,8 +62,11 @@ def notification(frame, broadcaster=None, mocked=False):
             event.update(type="bits", amount=data["bits"])
         elif kind == "channel.subscription.gift":
             event.update(type="gift", amount=data["total"], tier=data["tier"])
-        elif kind == "channel.subscribe":
-            event.update(type="subscription", tier=data["tier"])
+        elif kind in ("channel.subscribe", "channel.subscription.message"):
+            event.update(type="subscription", tier=data["tier"], user_id=data.get("user_id"),
+                         is_resub=kind == "channel.subscription.message")
+            if event["is_resub"]:
+                event["cumulative_months"] = data["cumulative_months"]
         else:
             event.update(type="reward", reward_id=data["reward"]["id"])
         return event

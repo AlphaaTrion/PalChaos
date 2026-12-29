@@ -10,6 +10,7 @@ from lupa import LuaRuntime
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import companion
+import dev_cli
 
 
 HEARTBEAT = {"session_id": "process", "world_session_id": "world-1", "ready": True}
@@ -20,7 +21,7 @@ EVENT = {"provider": "simulated", "id": "event-1", "type": "bits",
 def add_rule(db, name, minimum, priority):
     rule = companion.validate_rule({"id": name, "type": "bits", "minimum": minimum,
                                     "priority": priority, "choices": [
-                                        {"effect": companion.EFFECT, "weight": 1}]})
+                                        companion.starter_rules.SINGLE]})
     with db:
         db.execute("INSERT INTO rules VALUES (?, ?)", (name, json.dumps(rule)))
 
@@ -29,8 +30,8 @@ def add_rule(db, name, minimum, priority):
 def test_existing_example_routes_to_scaled_encounter_unless_customized(tmp_path, minimum):
     path = tmp_path / "queue.db"
     example = json.loads((Path(companion.__file__).parent / "examples/bits-rule.json").read_text())
-    legacy = companion.validate_rule(dict(example, minimum=minimum, choices=[
-        {"effect": companion.EFFECT, "weight": 1, "params": {}}]))
+    legacy = dict(example, minimum=minimum, priority=0, choices=[
+        {"effect": companion.LEGACY_EFFECT, "weight": 1, "params": {}}])
     with closing(companion.connect(path)) as db, db:
         db.execute("INSERT INTO rules VALUES (?, ?)", (legacy["id"], json.dumps(legacy)))
     with closing(companion.connect(path)) as db:
@@ -40,7 +41,9 @@ def test_existing_example_routes_to_scaled_encounter_unless_customized(tmp_path,
         assert example["choices"] == [expected]
         choice = expected if minimum == 100 else legacy["choices"][0]
         assert (result["effect"], json.loads(result["params"]), result["spawn_cost"]) == (
-            choice["effect"], choice["params"], 1)
+            choice["effect"], choice["params"], int(minimum == 100))
+        if minimum != 100:
+            assert job_state(db, job)[0] == "rejected"
 
 
 def test_rule_priority_dedup_and_result_across_reopen(tmp_path, monkeypatch):
@@ -257,7 +260,7 @@ def test_published_orphan_rejected_by_lua_in_new_session(tmp_path, monkeypatch, 
                 status = function() return {ready=true, world_session_id='world-2'} end,
                 permits = function(id) return id == 'world-2' end,
             }, {
-                spawn_test_lamball = function() calls = calls + 1 end,
+                spawn_hostile_group = function() calls = calls + 1 end,
             }, function() return calls end
         """)
         instance = bridge.new(tmp_path.as_posix(), codec, session, "test", guard, effects)
@@ -312,23 +315,19 @@ def test_highest_threshold_rule_does_not_fall_through_on_cooldown(tmp_path):
 
 
 @pytest.mark.parametrize(("kind", "amount", "tier", "effect", "params"), [
-    ("bits", 24, None, None, None),
-    ("bits", 25, None, "reduce_stamina", {"percent": 25, "seconds": 30}),
-    ("bits", 99, None, "reduce_stamina", {"percent": 25, "seconds": 30}),
-    ("bits", 100, None, "spawn_hostile_group", {"count": 1}),
-    ("bits", 249, None, "spawn_hostile_group", {"count": 1}),
-    ("bits", 250, None, "reduce_stamina", {"percent": 50, "seconds": 120}),
-    ("bits", 749, None, "reduce_stamina", {"percent": 50, "seconds": 120}),
-    ("bits", 750, None, "spawn_hostile_group", {"count": 1}),
-    ("bits", 1499, None, "spawn_hostile_group", {"count": 1}),
-    ("bits", 1500, None, "grant_level_weapon", {}),
-    ("gift", 1, "1000", "spawn_hostile_group", {"count": 1}),
-    ("gift", 2, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 2}),
-    ("gift", 4, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 2}),
-    ("gift", 5, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 5}),
-    ("subscription", 1, "1000", "spawn_hostile_group", {"count": 2}),
-    ("subscription", 1, "2000", "spawn_hostile_group", {"count": 5}),
-    ("subscription", 1, "3000", "spawn_hostile_group", {"count": 10}),
+    ("bits", 49, None, None, None),
+    *[("bits", n, None, "grant_sphere", {"item": "PalSphere_Giga"}) for n in (50, 99)],
+    *[("bits", n, None, "grant_exploration_kit", {}) for n in (100, 199)],
+    *[("bits", n, None, "reduce_stamina", {"percent": 50, "seconds": 120}) for n in (200, 499)],
+    *[("bits", n, None, "immobilize", {}) for n in (500, 999)],
+    *[("bits", n, None, "wanted", {}) for n in (1000, 1500)],
+    *[("gift", n, "1000", "spawn_hostile_group", {"count": 5, "level_mode": "fixed15"}) for n in (1, 2, 4)],
+    *[("gift", n, "1000", "spawn_lucky", {}) for n in (5, 9)],
+    *[("gift", n, "1000", "spawn_hostile_group", {"count": 1, "level_mode": "fixed15"}) for n in (10, 14)],
+    *[("gift", n, "1000", "player_defeat", {}) for n in (15, 19)],
+    *[("gift", n, "1000", "release_pal", {}) for n in (20, 100)],
+    *[("subscription", 1, tier, "spawn_hostile_group", {"count": 1, "level_mode": "match"})
+      for tier in ("1000", "2000", "3000")],
 ])
 def test_starter_rule_boundaries(tmp_path, monkeypatch, kind, amount, tier, effect, params):
     monkeypatch.setattr(companion.secrets, "randbelow", lambda size: size // 2)
@@ -344,26 +343,28 @@ def test_starter_rule_boundaries(tmp_path, monkeypatch, kind, amount, tier, effe
         assert len(jobs) == 1
         job = db.execute("SELECT * FROM jobs WHERE id=?", (jobs[0],)).fetchone()
         assert job["effect"] == effect and json.loads(job["params"]) == params
-        assert job["state"] == ("queued" if effect in {"spawn_hostile_group", "reduce_stamina", "grant_level_weapon"} else "rejected")
+        assert job["state"] == "queued"
+
 
 
 def test_gift_migration_preserves_customized_rules(tmp_path):
     path = tmp_path / "queue.db"
     with closing(companion.connect(path)) as db, db:
+        db.execute("PRAGMA user_version=1")
         for amount, pool, cooldown in [(2, "regular", 0), (5, "good", 30)]:
             rule = {"id": f"starter-gift-{amount}", "type": "gift", "minimum": amount,
                     "priority": 200000 + amount, "starter": True, "pool": pool, "cooldown": cooldown}
             db.execute("INSERT INTO rules VALUES (?, ?)", (rule["id"], json.dumps(rule)))
     with closing(companion.connect(path)) as db:
         rules = {row["id"]: json.loads(row["payload"]) for row in db.execute("SELECT * FROM rules")}
-        assert rules["starter-gift-2"]["choices"] == [companion.starter_rules.choice(
-            "spawn_hostile_group", count=1, gift_band=2)]
+        assert "starter-gift-2" not in rules
         assert rules["starter-gift-5"] == rule
 
 
 def test_bits_mystery_pool_weights(tmp_path, monkeypatch):
     with closing(companion.connect(tmp_path / "queue.db")) as db:
-        companion.install_starter(db)
+        for rule in companion.starter_rules.legacy_rules():
+            db.execute("INSERT INTO rules VALUES (?, ?)", (rule["id"], json.dumps(companion.validate_rule(rule))))
         for bits, total, cases in (
             (750, 100, [(0, "upgrade_random_stat"), (19, "upgrade_random_stat"),
                            (20, "spawn_hostile_group"), (59, "spawn_hostile_group"),
@@ -392,20 +393,21 @@ def test_group_reserves_individual_spawn_budget(tmp_path, monkeypatch):
     with closing(companion.connect(tmp_path / "queue.db")) as db:
         companion.install_starter(db)
         jobs = []
+        db.execute("UPDATE settings SET value=5 WHERE key='spawn_limit'")
         for tier in ("3000", "2000"):
             [job], _ = companion.ingest(db, {
-                **EVENT, "id": tier, "type": "subscription", "tier": tier,
+                **EVENT, "id": tier, "type": "gift", "tier": tier, "amount": 1,
             }, HEARTBEAT)
             jobs.append(job)
         companion.tick(db, tmp_path, HEARTBEAT)
-        assert json.loads((tmp_path / "command.json").read_text())["params"] == {"count": 10}
+        assert json.loads((tmp_path / "command.json").read_text())["params"] == {"count": 5, "level_mode": "fixed15"}
         finish(db, tmp_path, jobs[0])
         now += 3
         companion.tick(db, tmp_path, HEARTBEAT)
         assert job_state(db, jobs[1])[0] == "queued"
         now += 57
         companion.tick(db, tmp_path, HEARTBEAT)
-        assert json.loads((tmp_path / "command.json").read_text())["params"] == {"count": 5}
+        assert json.loads((tmp_path / "command.json").read_text())["params"] == {"count": 5, "level_mode": "fixed15"}
 
 
 def test_legacy_subscription_and_default_budget_upgrade_once(tmp_path):
@@ -422,7 +424,7 @@ def test_legacy_subscription_and_default_budget_upgrade_once(tmp_path):
             db.execute("INSERT INTO rules VALUES (?, ?)", (rule["id"], json.dumps(rule)))
     with closing(companion.connect(path)) as db, db:
         rules = {row["id"]: json.loads(row["payload"]) for row in db.execute("SELECT * FROM rules")}
-        assert rules["starter-sub-3000"]["choices"][0]["params"] == {"count": 10}
+        assert rules["starter-sub-3000"]["choices"][0]["params"] == {"count": 1, "level_mode": "match"}
         assert rules["starter-sub-2000"] == rule
         assert companion.settings(db)["spawn_limit"] == 10
         db.execute("UPDATE settings SET value=5 WHERE key='spawn_limit'")
@@ -442,7 +444,7 @@ def test_starter_rejects_live_delivery_until_validated(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("reward_id", [None, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"])
 def test_guided_free_test_uses_mock_event_and_ignores_live_rules(tmp_path, monkeypatch, reward_id):
-    monkeypatch.setattr(companion, "wait_for_solo_world", lambda _: HEARTBEAT)
+    monkeypatch.setattr(dev_cli, "wait_for_solo_world", lambda _: HEARTBEAT)
     monkeypatch.setattr(companion, "ready_status", lambda *_: HEARTBEAT)
     real_tick = companion.tick
 
@@ -455,11 +457,11 @@ def test_guided_free_test_uses_mock_event_and_ignores_live_rules(tmp_path, monke
     monkeypatch.setattr(companion, "tick", complete)
     with closing(companion.connect(tmp_path / "setup.db")) as db:
         live_rule = companion.validate_rule({"id": "live", "type": "bits", "stack": True,
-                                             "choices": [{"effect": companion.EFFECT, "weight": 1}]})
+                                             "choices": [companion.starter_rules.SINGLE]})
         db.execute("INSERT INTO rules VALUES (?, ?)", ("live", json.dumps(live_rule)))
         db.commit()
         companion.install_starter(db)
-        assert companion.run(db, tmp_path, free_test_for="12345", pilot_reward=reward_id) == 0
+        assert dev_cli.run(db, tmp_path, free_test_for="12345", pilot_reward=reward_id) == 0
         assert [tuple(row) for row in db.execute("SELECT rule_id, effect, state FROM jobs")] == [
             ("pilot-reward" if reward_id else "setup-free-test", "grant_exploration_kit", "succeeded")
         ]
@@ -469,23 +471,32 @@ def test_guided_free_test_uses_mock_event_and_ignores_live_rules(tmp_path, monke
 
 
 @pytest.mark.parametrize("kind,amount,tier,effect,params", [
-    ("channel.cheer", 25, None, "reduce_stamina", {"percent": 25, "seconds": 30}),
-    ("channel.cheer", 100, None, "spawn_hostile_group", {"count": 1}),
-    ("channel.cheer", 250, None, "reduce_stamina", {"percent": 50, "seconds": 120}),
-    ("channel.cheer", 750, None, "upgrade_random_stat", {}),
-    ("channel.cheer", 1500, None, "grant_exploration_kit", {}),
-    ("channel.subscribe", 1, "1000", "spawn_hostile_group", {"count": 2}),
-    ("channel.subscribe", 1, "2000", "spawn_hostile_group", {"count": 5}),
-    ("channel.subscribe", 1, "3000", "spawn_hostile_group", {"count": 10}),
-    ("channel.subscription.gift", 1, "1000", "spawn_hostile_group", {"count": 1}),
-    ("channel.subscription.gift", 2, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 2}),
-    ("channel.subscription.gift", 5, "1000", "spawn_hostile_group", {"count": 1, "gift_band": 5}),
+    ("channel.cheer", 500, None, "immobilize", {}),
+    ("channel.cheer", 1000, None, "wanted", {}),
+    ("channel.subscription.gift", 5, "1000", "spawn_lucky", {}),
+    ("channel.subscription.gift", 15, "1000", "player_defeat", {}),
+    ("channel.subscription.gift", 20, "1000", "release_pal", {}),
+    ("channel.cheer", 50, None, "grant_sphere", {"item": "PalSphere"}),
+    ("channel.cheer", 100, None, "grant_exploration_kit", {}),
+    ("channel.cheer", 200, None, "reduce_stamina", {"percent": 50, "seconds": 120}),
+    *[("channel.subscription.message", 1, tier, "spawn_hostile_group", {"count": 1, "level_mode": "match"})
+      for tier in ("1000", "2000", "3000")],
+    *[("channel.subscribe", 1, tier, "spawn_hostile_group", {"count": 1, "level_mode": "match"})
+      for tier in ("1000", "2000", "3000")],
+    *[("channel.subscription.gift", n, "1000", "spawn_hostile_group", {"count": 5, "level_mode": "fixed15"})
+      for n in (1, 2, 4)],
+    ("channel.subscription.gift", 10, "1000", "spawn_hostile_group", {"count": 1, "level_mode": "fixed15"}),
 ])
 def test_live_starter_dispatches_once(tmp_path, monkeypatch, kind, amount, tier, effect, params):
     frame = json.loads(Path("app/examples/twitch-cheer.json").read_text())
     frame["metadata"]["subscription_type"] = kind
     frame["payload"]["subscription"]["type"] = kind
-    frame["payload"]["event"].update(bits=amount, total=amount, tier=tier, is_gift=False)
+    if kind == "channel.subscription.message":
+        assert kind in companion.setup.EVENTS
+        frame = json.loads(Path("app/examples/twitch-resub.json").read_text())
+        frame["payload"]["event"]["tier"] = tier
+    else:
+        frame["payload"]["event"].update(bits=amount, total=amount, tier=tier, is_gift=False)
     event = companion.twitch_eventsub.notification(frame, broadcaster="100001")
     monkeypatch.setattr(companion, "ready_status", lambda *_: HEARTBEAT)
     monkeypatch.setattr(companion.secrets, "randbelow", lambda n: n - 1 if amount == 1500 else 0)
@@ -565,3 +576,133 @@ def test_guided_connection_keeps_broadcasters_local(tmp_path, monkeypatch):
         assert companion.setup.connected_client(first).oauth.broadcaster == "111"
         assert companion.setup.connected_client(second).oauth.broadcaster == "222"
     assert calls == [("authorize", shared), (companion.setup.EVENTS, True)] * 2
+
+
+@pytest.mark.parametrize("kind,amount", [("bits", 500), ("bits", 1000), ("gift", 5),
+                                          ("gift", 15), ("gift", 20)])
+def test_special_effects_queue_in_live_mode(tmp_path, kind, amount):
+    with closing(companion.connect(tmp_path / "test.db")) as db:
+        companion.install_starter(db)
+        event = dict(EVENT, provider="twitch", type=kind, amount=amount, tier="1000")
+        [job], reason = companion.ingest(db, event, HEARTBEAT, live_starter=True)
+        assert reason == "queued"
+        assert db.execute("SELECT state FROM jobs WHERE id=?", (job,)).fetchone()[0] == "queued"
+
+
+def test_all_sphere_tickets(tmp_path, monkeypatch):
+    from collections import Counter
+    with closing(companion.connect(tmp_path / "test.db")) as db:
+        companion.install_starter(db)
+        counts = Counter()
+        for ticket in range(100):
+            monkeypatch.setattr(companion.secrets, "randbelow", lambda size: ticket)
+            [job], _ = companion.ingest(db, dict(EVENT, amount=50, id=str(ticket)), HEARTBEAT)
+            params = db.execute("SELECT params FROM jobs WHERE id=?", (job,)).fetchone()[0]
+            counts[json.loads(params)["item"]] += 1
+            db.execute("UPDATE jobs SET state='succeeded' WHERE id=?", (job,))
+        assert counts == dict(zip(companion.starter_rules.SPHERES, [25, 20, 16, 14, 10, 7, 5, 3]))
+
+
+@pytest.mark.parametrize("resub_first", [True, False])
+def test_paired_subscription_notices(tmp_path, monkeypatch, resub_first):
+    frame = json.loads(Path("app/examples/twitch-resub.json").read_text())
+    frame["payload"]["event"]["message"]["text"] = "another month!"
+    resub = companion.twitch_eventsub.notification(frame)
+    frame["metadata"].update(message_id="direct", subscription_type="channel.subscribe")
+    frame["payload"]["subscription"]["type"] = "channel.subscribe"
+    frame["payload"]["event"]["is_gift"] = False
+    direct = companion.twitch_eventsub.notification(frame)
+    first, second = (resub, direct) if resub_first else (direct, resub)
+    now = 500
+    monkeypatch.setattr(companion.time, "time", lambda: now)
+    with closing(companion.connect(tmp_path / "pairs.db")) as db:
+        companion.install_starter(db)
+
+        def send(event):
+            return companion.ingest(db, event, HEARTBEAT, live_starter=True)[1]
+
+        assert send(first) == "queued"
+        assert send(second) == "paired_subscription"
+        assert send(second) == "duplicate_event"
+        saved = json.loads(db.execute("SELECT payload FROM events WHERE id=?", (resub["id"],)).fetchone()[0])
+        assert saved["is_resub"] and saved["cumulative_months"] == 12 and saved["amount"] == 1
+        assert "another month!" not in json.dumps(saved)
+        assert send(dict(second, id="other", user_id="678")) == "queued"
+        assert send(dict(second, id="upgrade", tier="2000")) == "queued"
+        assert send(dict(second, id="channel", broadcaster_id="100002")) == "queued"
+        now += 121
+        assert send(dict(second, id="later")) == "queued"
+
+
+@pytest.mark.parametrize("old,expected", [(3, 30), (17, 17)])
+def test_queue_gap_migrates_only_once(tmp_path, old, expected):
+    path = tmp_path / "queue.db"
+    with closing(companion.connect(path)) as db:
+        db.execute("PRAGMA user_version=2")
+        set_values(db, global_gap=old)
+    with closing(companion.connect(path)) as db:
+        assert companion.settings(db)["global_gap"] == expected
+        set_values(db, global_gap=3)
+    with closing(companion.connect(path)) as db:
+        assert companion.settings(db)["global_gap"] == 3
+
+
+def test_full_live_burst_keeps_order_past_ttl(tmp_path, monkeypatch):
+    now = 100.75
+    monkeypatch.setattr(companion.time, "time", lambda: now)
+    with closing(companion.connect(tmp_path / "burst.db")) as db:
+        companion.install_starter(db)
+        jobs = []
+        events = [dict(type="gift", amount=1), dict(type="subscription", tier="1000", amount=1),
+                  dict(type="bits", amount=100), dict(type="bits", amount=100)]
+        for index in range(50):
+            event = dict(EVENT, **events[index % len(events)], provider="twitch", id=str(index))
+            [job], reason = companion.ingest(db, event, HEARTBEAT, live_starter=True)
+            assert reason == "queued"
+            jobs.append(job)
+        assert companion.ingest(db, event, HEARTBEAT, live_starter=True)[1] == "duplicate_event"
+        assert companion.ingest(db, dict(event, id="overflow"), HEARTBEAT, live_starter=True)[1] == "queue_full"
+        for index, job in enumerate(jobs):
+            if index:
+                now += 29.75
+                companion.tick(db, tmp_path, HEARTBEAT)
+                assert not (tmp_path / "command.json").exists()
+                now += .25
+            companion.tick(db, tmp_path, HEARTBEAT)
+            assert json.loads((tmp_path / "command.json").read_text())["id"] == job
+            finish(db, tmp_path, job)
+        assert db.execute("SELECT count(*) FROM jobs WHERE state='succeeded'").fetchone()[0] == 50
+
+
+def test_long_stamina_effect_holds_queue(tmp_path, monkeypatch):
+    now = 100
+    monkeypatch.setattr(companion.time, "time", lambda: now)
+    with closing(companion.connect(tmp_path / "slow.db")) as db:
+        companion.install_starter(db)
+        [first], _ = companion.ingest(db, dict(EVENT, amount=200), HEARTBEAT)
+        [second], _ = companion.ingest(db, dict(EVENT, id="next", amount=100), HEARTBEAT)
+        companion.tick(db, tmp_path, HEARTBEAT)
+        for now in (130, 160, 190, 220):
+            companion.tick(db, tmp_path, HEARTBEAT)
+            assert job_state(db, second)[0] == "queued"
+        finish(db, tmp_path, first)
+        companion.tick(db, tmp_path, HEARTBEAT)
+        assert json.loads((tmp_path / "command.json").read_text())["id"] == second
+
+def test_upgrade_previously_shipped_gift_rules(tmp_path):
+    path = tmp_path / "upgrade.db"
+    with closing(companion.connect(path)) as db:
+        companion.install_starter(db)
+        for minimum, old in [(10, companion.starter_rules.choice("spawn_hostile_group", count=1, level_mode="bonus10")),
+                             (15, companion.starter_rules.choice("instant_death")),
+                             (20, companion.starter_rules.choice("remove_party_pal"))]:
+            key = f"starter-gift-{minimum}"
+            rule = json.loads(db.execute("SELECT payload FROM rules WHERE id=?", (key,)).fetchone()[0])
+            rule["choices"] = [old]
+            db.execute("UPDATE rules SET payload=? WHERE id=?", (json.dumps(rule), key))
+        db.execute("PRAGMA user_version=3")
+        db.commit()
+    with closing(companion.connect(path)) as db:
+        for expected in companion.starter_rules.rules():
+            saved = db.execute("SELECT payload FROM rules WHERE id=?", (expected["id"],)).fetchone()[0]
+            assert json.loads(saved) == companion.validate_rule(expected)

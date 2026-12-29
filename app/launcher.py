@@ -1,4 +1,4 @@
-"""Double-click entry point for the PalChaos streamer pilot."""
+"""PalChaos for Twitch and Palworld."""
 
 import argparse
 from contextlib import closing
@@ -37,26 +37,21 @@ def launch(db, directory, game_folder=None):
     setup.install_game_mod(game)
     print("Load a solo Palworld save with multiplayer off.")
     while True:
-        print("\n1. Connect Twitch and start the Channel Points pilot"
-              "\n2. Run a free in-game test"
-              "\n3. Connect a different Twitch account or renew authorization"
-              "\n4. Start live Bits, subscriptions, and gifted subs"
+        print("\nL. Start live Bits, subs and gifts (15-19 gifts defeat you, 20+ release a party Pal into the wild)"
+              "\nP. Start a Channel Points reward"
+              "\nR. Switch Twitch accounts or renew Channel Points access"
               "\nEnter. Exit")
-        choice = input("Choose an option: ").strip()
+        choice = input("Choose an option: ").strip().upper()
         if not choice:
             return 0
-        if choice == "2":
-            result = companion.run(db, directory, free_test_for="0")
-            print("Check your inventory for the exploration kit." if result == 0 else "Free test failed.")
-            continue
-        if choice == "4":
-            print("Live effects include hostile groups and permanent rewards. Load a solo test world.")
+        if choice in {"L", "4"}:
             setup.connect_twitch(db, setup.SHARED_CLIENT_ID)
             session = setup.connected_client(db)
-            print("Keep this window open. Press Ctrl+C to stop live effects.")
+            print("Live effects active. Normal death penalties apply. Released Pals may be lost permanently.")
+            print("Keep this window open while streaming. Press Ctrl+C to stop.")
             return companion.run(db, directory, twitch=session, live_starter=True)
-        if choice in {"1", "3"}:
-            setup.connect_twitch(db, setup.SHARED_CLIENT_ID, choice == "3",
+        if choice in {"P", "R", "1", "3"}:
+            setup.connect_twitch(db, setup.SHARED_CLIENT_ID, choice in {"R", "3"},
                                 pilot=True, show_rewards=False)
             session = setup.connected_client(db, pilot=True)
             session.oauth.ensure_valid()
@@ -77,10 +72,10 @@ def main():
         twitch_eventsub.live_client(setup.SHARED_CLIENT_ID, (*setup.EVENTS, setup.REWARD_EVENT))
         if twitch_eventsub.credential_store().get_keyring().priority <= 0:
             parser.exit(1, "Windows Credential Manager backend is unavailable.\n")
-        source = Path(setup.__file__).resolve().parents[1] / "mod"
-        if not all((source / name / path).is_file() for name in setup.BUNDLED_MODS
-                   for path in ("enabled.txt", "Scripts/main.lua")):
-            parser.exit(1, "Bundled PalChaos mod is missing.\n")
+        try:
+            setup.bundled_components()
+        except ValueError as error:
+            parser.exit(1, f"{error}\n")
         print("PalChaos bundle check passed.")
         return 0
 

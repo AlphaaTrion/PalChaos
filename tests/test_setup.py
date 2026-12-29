@@ -25,7 +25,13 @@ def test_install_game_mod_downloads_loader_and_preserves_it(tmp_path, monkeypatc
     monkeypatch.setattr(setup, "urlopen", download)
     monkeypatch.setattr(setup, "LOADER_SHA256", hashlib.sha256(data).hexdigest())
     setup.install_game_mod(tmp_path)
+    scripts = binary / "ue4ss/Mods/PalChaos/Scripts"
+    for name in ("probe.lua", "lucky_once.lua", "custom.lua"):
+        (scripts / name).touch()
     setup.install_game_mod(tmp_path)
+    assert not (scripts / "probe.lua").exists()
+    assert not (scripts / "lucky_once.lua").exists()
+    assert (scripts / "custom.lua").exists()
     assert calls == [setup.LOADER_URL]
     assert (binary / "dwmapi.dll").read_text() == "proxy"
     assert (binary / "ue4ss/Mods/PalChaos/Scripts/main.lua").is_file()
