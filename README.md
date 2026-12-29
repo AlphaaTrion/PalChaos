@@ -71,7 +71,7 @@ py -3.14 -m app.companion twitch-auth YOUR_CLIENT_ID
 py -3.14 -m app.companion run --twitch-client-id YOUR_CLIENT_ID
 ~~~
 
-A fresh WebSocket connection resubscribes after an unexpected disconnect. Notifications missed during the gap may be lost. Twitch-requested reconnects migrate the current subscriptions. Live authorization and EventSub registration passed. The end-to-end custom reward grant is pending a real redemption on an eligible channel. [Twitch OAuth](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) · [EventSub WebSocket lifecycle](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) · [Subscription types and scopes](https://dev.twitch.tv/docs/eventsub/reference/channel)
+A fresh WebSocket connection resubscribes after an unexpected disconnect. Notifications missed during the gap may be lost. Twitch-requested reconnects migrate the current subscriptions. Live authorization and EventSub registration passed. Duffy reported that a live Channel Points redemption triggered the configured in-game effect on his machine. [Twitch OAuth](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/) · [EventSub WebSocket lifecycle](https://dev.twitch.tv/docs/eventsub/handling-websocket-events/) · [Subscription types and scopes](https://dev.twitch.tv/docs/eventsub/reference/channel)
 
 ## Starter preset development
 

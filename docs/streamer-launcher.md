@@ -21,4 +21,6 @@ py -3.14 -m pytest -q
 
 The offline bundle check loads the packaged Twitch WebSocket client and credential backend and checks that the Lua mod is present.
 
-On December 6, 2026, the Windows launcher saved a live broadcaster authorization, and a follow-up check confirmed Twitch accepted all four EventSub subscriptions. Twitch returned HTTP 403 from Get Custom Reward for the connected channel. Repeat with an Affiliate or Partner broadcaster and verify a real redemption against the recorded in-game inventory changes.
+On December 6, 2026, the Windows launcher saved a live broadcaster authorization, and a follow-up check confirmed Twitch accepted all four EventSub subscriptions. Twitch returned HTTP 403 from Get Custom Reward for that channel.
+
+On December 14, 2026, Duffy reported that he redeemed a real Channel Points reward on his own machine and received the configured effect in Palworld. His report confirms the live redemption path. Exact before-and-after inventory counts were not included.

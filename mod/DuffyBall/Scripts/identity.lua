@@ -66,8 +66,29 @@ return function(folder)
             return true
         end
     end
-    local classes={'Image','TextBlock','RichTextBlock'}
     local reported,disabled={},{}
+    -- World-space nameplates are recycled, and can have no owning player.
+    local function updateName(w,field)
+        if not valid(w) or not w:GetFullName():find('WidgetTree_',1,true) then return end
+        local text=w[field]
+        if valid(text) then return label(text) end
+    end
+    local function names(class,field)
+        for _,w in ipairs(FindAllOf(class) or {}) do
+            local ok,changed=pcall(updateName,w,field)
+            if ok and changed and not reported[class] then
+                reported[class]=true
+                print('[DuffyBall] GDuffy applied to '..class..'\n')
+            end
+        end
+    end
+    local function menuWidget(w,update)
+        if not valid(w) or not w:GetFullName():find('WidgetTree_',1,true) then return end
+        if update==label or (w:IsVisible() and valid(w:GetOwningPlayer())) then
+            return update(w)
+        end
+    end
+    local classes={'Image','TextBlock','RichTextBlock'}
     local step,queue,cursor=0,nil,1
     local function menus()
         if not queue then
@@ -82,8 +103,8 @@ return function(folder)
             local last=math.min(cursor+23,#queue)
             for i=cursor,last do
                 local w=queue[i]
-                if valid(w) and w:IsVisible() and valid(w:GetOwningPlayer())
-                    and update(w) and not reported[class] then
+                local success,changed=pcall(menuWidget,w,update)
+                if success and changed and not reported[class] then
                     reported[class]=true
                     print('[DuffyBall] GDuffy applied to '..class..'\n')
                 end
@@ -171,6 +192,10 @@ return function(folder)
     local ticks,nextDex,dexOpen=0,1,false
     return function()
         ticks=ticks+1
+        if ticks%6==1 then pcall(names,'WBP_EnemyGauge_C','Text_Name') end
+        if ticks%12==2 then pcall(names,'WBP_PalGet_s_C','Text_PalName') end
+        if ticks%12==5 then pcall(names,'WBP_IngameMenu_PalBox_PalDetail_C','Text_PalName') end
+        if ticks%12==8 then pcall(names,'WBP_PalWorkerInfo_C','Text_PalName') end
         if ticks>=nextDex and not disabled.dex then
             local ok,err=pcall(palpedia)
             dexOpen=ok and err

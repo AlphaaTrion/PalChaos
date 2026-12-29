@@ -36,16 +36,44 @@ for _,suffix in ipairs({'','_L','_R','_L2','_R2'}) do
 end
 w=slots[1]
 local scans=0
+local function field(value)
+    local text=obj('BP_PalTextBlock_C WidgetTree_23.name')
+    text.GetText=t.GetText
+    text.SetText=t.SetText
+    text.text=FText(value)
+    text.IsVisible=false
+    return text
+end
+local enemy=obj('WBP_EnemyGauge_C Transient.WidgetTree_42.WBP_EnemyGauge')
+enemy.GetOwningPlayer=function() return nil end
+enemy.Text_Name=field('Lv. 4 Lamball')
+local notice=obj('WBP_PalGet_s_C Transient.WidgetTree_42.WBP_PalGet_s')
+notice.Text_PalName=field('Lamball')
+local detail=obj('Detail WidgetTree_33.Name')
+detail.Text_PalName=field('Lamball')
+local worker=obj('Worker WidgetTree_33.Name')
+worker.Text_PalName=field('MyLamball')
+local broken=obj('TextBlock WidgetTree_2.stale')
+broken.IsVisible=false
+broken.GetText=function() error('expired widget') end
+local menu=field('Lamball')
 function FindAllOf(class)
     assert(class)
+    if class=='WBP_EnemyGauge_C' then return {enemy} end
+    if class=='WBP_PalGet_s_C' then return {notice} end
+    if class=='WBP_IngameMenu_PalBox_PalDetail_C' then return {detail} end
+    if class=='WBP_PalWorkerInfo_C' then return {worker} end
     if class=='WBP_Ingame_PalHPGauge_C' then return {gauge} end
     if class=='WBP_Paldex_C' or class=='WBP_Paldex_List_C' then return {} end
     scans=scans+1
+    if class=='TextBlock' then return {broken,menu} end
     if class=='Image' then return {w} end
     return {t}
 end
 local tick=dofile(folder..'identity.lua')(folder)
 tick()
+assert(enemy.Text_Name:GetText():ToString()=='Lv. 4 GDuffy')
+enemy.Text_Name.text=FText('LAMBALL')
 for _,widget in ipairs(slots) do assert(widget.Brush.ResourceObject==portrait) end
 assert(w.Brush.ResourceObject==portrait and t.text:ToString()=='Caught GDuffy!')
 local mat=obj('MaterialInstanceDynamic WidgetTree_1.icon.MID')
@@ -71,6 +99,11 @@ end
 assert(scans==0)
 for i=1,40 do tick() end
 assert(scans==3)
+assert(menu:GetText():ToString()=='GDuffy')
+assert(enemy.Text_Name:GetText():ToString()=='GDuffy')
+assert(notice.Text_PalName:GetText():ToString()=='GDuffy')
+assert(detail.Text_PalName:GetText():ToString()=='GDuffy')
+assert(worker.Text_PalName:GetText():ToString()=='MyLamball')
 assert(w.Brush.ResourceObject==other)
 local reads=0
 function other:GetFullName() reads=reads+1 return '/PalIcon/T_Cat' end
